@@ -1,0 +1,538 @@
+library(haven)
+library (dplyr)
+library(robCompositions)
+library(tidyr)
+
+#Get data file
+df1 <- read_sav("Arbfil2.sav")
+
+
+#Filtrere til de med body comp data, fjerne undervektige, samt fjerne alle NA i alle variabler som skal brukes i analysen
+#Lager egen dataframe for analyser med accelerometerdata, vikitg for ?? filtrer ut alle 0
+
+dfmodel1 <- df1 %>% filter(Include_Body_composition_data == 1 & bmi_kategori_5!= 1 &is.na(mean_PubDevScore_hr)==0)
+dfmodel1_acc <- df1 %>% filter(Include_Body_composition_data == 1 & bmi_kategori_5!= 1 &is.na(mean_PubDevScore_hr)==0 & Include_paper_2_accelerometer==1)
+
+#Univariable model
+
+# lager forklaringsvariabler med enklere navn
+dfmodel1 <- dfmodel1 %>%
+  rename(age = `PartAg@YH4BLM1`,
+         publev=mean_PubDevScore_hr,
+         pbf = `Pbf@YH4BLM1`,
+         vfa = `Vfa@YH4BLM1`,
+         waist = `WaistCirc@YH4BLM1`,
+         whr = Waist_to_height_ratio,
+         CIT = CIT_Sev_index_010,
+         ID = `PID@114875`,
+         pain = musculoskeletal_pain_sites,
+         head = Frequent_headaches,
+         psych = Psych_distress_7_of_11,
+         bmi_kat = bmi_kategori_5,
+         height = `Hei@YH4BLM1`)
+
+#Sikre at numeriske og kategoriske variabler tolkes riktig i modellen
+dfmodel1 <- dfmodel1 %>% 
+  mutate(across(c(age, publev, pbf, vfa, waist, whr, CIT, psych, height, BMI_computed), ~ as.numeric(as.character(.))))
+
+dfmodel1$Sex <- factor(dfmodel1$Sex, levels = c(0,1), labels = c("Female","Male"))
+dfmodel1$pain <- factor(dfmodel1$pain, levels = c(1,2,3,4), labels = c("No pain", "one", "two", "Three or more sites"))
+dfmodel1$head <- factor(dfmodel1$head, levels = c(1,2), labels = c("Not frequent headaches", "Frequent headaches"))
+dfmodel1$bmi_kat <- factor(dfmodel1$bmi_kat, levels = c(2,3,4,5), labels = c("Normal weight", "Overweight", "Obese", "Severe obesity"))
+
+
+# lager datamateriale med de variablene som trengs i model 1
+
+dfmodel1_clean <- dfmodel1 %>% select(ID, age, publev, pbf, vfa, waist, whr, CIT, Sex, height, pain, head, psych, BMI_computed)
+summary(dfmodel1_clean)
+missingSummary(dfmodel1_clean)#Missing:  CIT: 129, pain: 513, head: 99, psych: 64
+
+dfmodel1_clean <- as.data.frame(dfmodel1_clean)
+
+
+#Lage subsamples per kj??nn hovedsample
+
+dfmodel1female <- dfmodel1_clean %>% filter(Sex == "Female")
+dfmodel1male <- dfmodel1_clean %>% filter (Sex =="Male")
+
+summary(dfmodel1female) #Missing, CIT: 72 pain: 260, head: 44, psych: 30
+summary(dfmodel1male) #Missing: CIT: 57, pain: 253, head: 55, psych 34
+nrow(dfmodel1female) #3612
+nrow(dfmodel1male) #3324
+
+
+##G??r videre med dfmodel1_acc
+
+# lager forklaringsvariabler med enklere navn
+dfmodel1_acc <- dfmodel1_acc %>%
+  rename(age = `PartAg@YH4BLQ`,
+         publev=mean_PubDevScore_hr,
+         pbf = `Pbf@YH4BLM1`,
+         vfa = `Vfa@YH4BLM1`,
+         waist = `WaistCirc@YH4BLM1`,
+         whr = Waist_to_height_ratio,
+         ID = `PID@114875`,
+         height = `Hei@YH4BLM1`)
+
+#Sikre at numeriske og kategoriske variabler tolkes riktig i modellen
+dfmodel1_acc <- dfmodel1_acc %>% 
+  mutate(across(c(age, publev, pbf, vfa, waist, whr, height, sleepMean3, hvileMean3, lettMean3, hardMean3, BMI_computed), ~ as.numeric(as.character(.))))
+
+dfmodel1_acc$Sex <- factor(dfmodel1_acc$Sex, levels = c(0,1), labels = c("Female","Male"))
+
+
+#Endre fra sekunder til timer for analysene med behaviours uten CoDA
+dfmodel1_acc <- dfmodel1_acc  %>%
+  mutate(
+    sleep_h = sleepMean3/3600,
+    hvile_h    = hvileMean3/3600,
+    lett_h  = lettMean3/3600,
+    hard_h  = hardMean3/3600
+  )
+
+summary(dfmodel1_acc$sleep_h) #mean 7,14 t, ingen nuller eller NA
+summary(dfmodel1_acc$hvile_h)#mean 11,6 t, ingen nuller eller NA
+summary(dfmodel1_acc$lett_h) #mean 4,5 timer, ingen nuller eller NA
+summary(dfmodel1_acc$hard_h)#mean 0.74 timer, ingen nuller eller NA
+
+# lager varighetsvariabler som andeler 0:1
+dfmodel1_acc$sleep <- dfmodel1_acc$sleepMean3/86400
+dfmodel1_acc$hvile<- dfmodel1_acc$hvileMean3/86400
+dfmodel1_acc$lett <- dfmodel1_acc$lettMean3/86400
+dfmodel1_acc$hard <- dfmodel1_acc$hardMean3/86400
+summary(apply(dfmodel1_acc[,c("sleep","hvile","lett","hard")],1,sum)) #1 ok
+
+dfmodel1_acc_clean <- as.data.frame(dfmodel1_acc)
+
+dfmodel1_acc_clean <- dfmodel1_acc_clean %>% select(ID, age, publev, pbf, vfa, waist, whr, Sex, height, hvile, sleep, lett, hard, hvile_h, sleep_h, lett_h, hard_h, BMI_computed)
+nrow(dfmodel1_acc_clean) #4416
+
+
+#Sub samples per sex
+
+dfmodel1female_acc <- dfmodel1_acc_clean %>% filter(Sex == "Female")
+dfmodel1male_acc <- dfmodel1_acc_clean %>% filter (Sex =="Male")
+
+summary(dfmodel1female_acc) #ingen missing p?? CODA-var
+summary(dfmodel1male_acc)#Ingen missing p?? CODA-var
+
+
+#Pivot transformation in each sample
+library(robCompositions)
+
+zsl.f1 <- pivotCoord(dfmodel1female_acc[,c("sleep","hvile","lett","hard")], pivotvar=1)
+zhv.f1 <- pivotCoord(dfmodel1female_acc[,c("sleep","hvile","lett","hard")], pivotvar=2)
+zle.f1 <- pivotCoord(dfmodel1female_acc[,c("sleep","hvile","lett","hard")], pivotvar=3)
+zha.f1 <- pivotCoord(dfmodel1female_acc[,c("sleep","hvile","lett","hard")], pivotvar=4)
+
+# inspect
+summary(zsl.f1)
+summary(zhv.f1)
+summary(zle.f1)
+summary(zha.f1)
+
+# legger pivot-koordinatene inn i
+# datamaterialet vc, tilsvarende vR-skriptet linje 32-34
+dfmodel1female_acc <- data.frame(cbind(dfmodel1female_acc, zsl.f1,zhv.f1,zle.f1,zha.f1))
+names(dfmodel1female_acc) # endrer z-variabelnavn, tilsvarende vR-skriptet linje 99-100
+names(dfmodel1female_acc)[19:30] <- paste(rep(c("zsl","zhv","zle","zha"), rep(3,4)),
+                                names(dfmodel1female_acc)[19:30], sep="..")
+names(dfmodel1female_acc) # tar vekk unC8dvendig repeterings-merke
+names(dfmodel1female_acc)[24] <- "zhv..lett_ha"
+summary(dfmodel1female_acc) 
+
+
+#pivot-transformasjoner med sleep, hvile, lett og hard som utgangspunkt males
+library(robCompositions)
+
+zsl.m1 <- pivotCoord(dfmodel1male_acc[,c("sleep","hvile","lett","hard")], pivotvar=1)
+zhv.m1 <- pivotCoord(dfmodel1male_acc[,c("sleep","hvile","lett","hard")], pivotvar=2)
+zle.m1 <- pivotCoord(dfmodel1male_acc[,c("sleep","hvile","lett","hard")], pivotvar=3)
+zha.m1 <- pivotCoord(dfmodel1male_acc[,c("sleep","hvile","lett","hard")], pivotvar=4)
+
+# inspect
+summary(zsl.m1)
+summary(zhv.m1)
+summary(zle.m1)
+summary(zha.m1)
+
+# legger pivot-koordinatene inn i
+# datamaterialet vc, tilsvarende vR-skriptet linje 32-34
+dfmodel1male_acc <- data.frame(cbind(dfmodel1male_acc, zsl.m1,zhv.m1,zle.m1,zha.m1))
+names(dfmodel1male_acc) # endrer z-variabelnavn, tilsvarende vR-skriptet linje 99-100
+names(dfmodel1male_acc)[19:30] <- paste(rep(c("zsl","zhv","zle","zha"), rep(3,4)),
+                                          names(dfmodel1male_acc)[19:30], sep="..")
+names(dfmodel1male_acc) # tar vekk unC8dvendig repeterings-merke
+names(dfmodel1male_acc)[24] <- "zhv..lett_ha"
+summary(dfmodel1male_acc) 
+
+
+##UNIVARIABLE MODELS
+
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(broom)
+library(stringr)
+
+preds <- c("CIT", "head", "pain", "psych")
+outs  <- c("whr", "waist", "pbf", "vfa", "BMI_computed")
+covars <- c("age", "publev")
+
+
+get_global_p <- function(model, x) {
+  a <- anova(model)
+  if (x %in% rownames(a)) a[x, "Pr(>F)"] else NA_real_
+} #end function
+
+fit_uni_one <- function(data, y, x, covars) {
+  
+  f <- as.formula(
+    paste(y, "~", x, "+", paste(covars, collapse = " + "))
+  )
+  
+  m <- lm(f, data = data)
+  
+  global_p <- get_global_p(m, x)
+  is_fac   <- is.factor(data[[x]])
+  
+  td <- broom::tidy(m, conf.int = TRUE) |>
+    dplyr::filter(term != "(Intercept)")
+  
+  td_x <- if (is_fac) {
+    td |> dplyr::filter(startsWith(term, paste0(x)))
+  } else {
+    td |> dplyr::filter(term == x)
+  }
+  
+  td_x |>
+    dplyr::transmute(
+      term      = term,
+      level     = dplyr::if_else(
+        term == x,
+        "per unit",
+        stringr::str_remove(term, paste0("^", x))
+      ),
+      N         = stats::nobs(m),
+      beta      = estimate,
+      lo        = conf.low,
+      hi        = conf.high,
+      p_value   = p.value,
+      p_all     = global_p
+    )
+}#end function
+
+
+run_uni_set <- function(data, sex_label, outs, preds, covars = NULL) {
+  tidyr::crossing(outcome = outs, predictor = preds) |>
+    dplyr::mutate(res = purrr::map2(outcome, predictor, ~ fit_uni_one(data, .x, .y, covars = covars))) |>
+    tidyr::unnest(res) |>
+    dplyr::mutate(sex = sex_label) |>
+    dplyr::relocate(sex, .before = outcome)
+}#end function
+
+
+#Kj??r for alle untatt accelerometerdata
+uni_res <- dplyr::bind_rows(
+  run_uni_set(dfmodel1female, "female", outs = outs, preds = preds, covars = covars),
+  run_uni_set(dfmodel1male,   "male",   outs = outs, preds = preds, covars = covars)
+)
+
+
+uni_res
+
+library(dplyr)
+
+uni_tab <- uni_res |>
+  dplyr::mutate(
+    beta = as.numeric(beta),
+    lo   = as.numeric(lo),
+    hi   = as.numeric(hi),
+    
+    beta_r = round(beta, 3),
+    lo_r   = round(lo, 3),
+    hi_r   = round(hi, 3),
+    
+    p = dplyr::case_when(
+      is.na(p_value) ~ NA_character_,
+      p_value < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_value, format = "f", digits = 3)
+    ),
+    
+    p_all = dplyr::case_when(
+      is.na(p_all) ~ NA_character_,
+      p_all < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_all, format = "f", digits = 3)
+    ),
+    
+    beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
+  ) |>
+  dplyr::select(sex, outcome, predictor, level, N, beta_ci, p, p_all) |>
+  dplyr::arrange(sex, outcome, predictor, level)
+
+uni_tab
+
+
+library(dplyr)
+library(tidyr)
+
+# 1) Lag p_all-tabell (??n rad per sex + predictor + level)
+p_all_tab <- uni_tab |>
+  group_by(sex, predictor, level) |>
+  summarise(
+    p_all = first(na.omit(p_all)),
+    .groups = "drop"
+  )
+
+# 2) Lag wide-tabell UTEN p_all som ID-kolonne
+uni_wide <- uni_tab |>
+  dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
+  dplyr::select(sex, predictor, level, outcome, cell, p_all) |>
+  tidyr::pivot_wider(
+    names_from = outcome,
+    values_from = c(cell, p_all),
+    names_sep = "_"
+  )
+
+uni_wide
+
+
+# Eksportere til word
+
+library(flextable)
+library(officer)
+
+ft <- flextable(uni_wide) |> autofit()
+
+doc <- read_docx() |>
+  body_add_par("Univariate regression (female & male)", style = "heading 1") |>
+  body_add_flextable(ft)
+
+print(doc, target = "univariate_models_female_male.docx")
+
+
+#Univariate Accelerometer-data ikke CoDA
+
+preds_acc <- c("hvile_h", "sleep_h", "lett_h", "hard_h")
+outs_acc  <- c("whr", "waist", "pbf", "vfa", "BMI_computed")
+covars_acc <- c("age", "publev")
+
+uni_res_acc <- dplyr::bind_rows(
+  run_uni_set(dfmodel1female_acc, "female", outs = outs_acc, preds = preds_acc, covars = covars_acc),
+  run_uni_set(dfmodel1male_acc,   "male",   outs = outs_acc, preds = preds_acc, covars = covars_acc)
+)
+
+uni_res_acc
+
+library(dplyr)
+
+uni_tab_acc <- uni_res_acc |>
+  dplyr::mutate(
+    beta = as.numeric(beta),
+    lo   = as.numeric(lo),
+    hi   = as.numeric(hi),
+    
+    beta_r = round(beta, 3),
+    lo_r   = round(lo, 3),
+    hi_r   = round(hi, 3),
+    
+    p = dplyr::case_when(
+      is.na(p_value) ~ NA_character_,
+      p_value < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_value, format = "f", digits = 3)
+    ),
+    
+    p_all = dplyr::case_when(
+      is.na(p_all) ~ NA_character_,
+      p_all < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_all, format = "f", digits = 3)
+    ),
+    
+    beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
+  ) |>
+  dplyr::select(sex, outcome, predictor, level, N, beta_ci, p, p_all) |>
+  dplyr::arrange(sex, outcome, predictor, level)
+
+p_all_tab_acc <- uni_tab_acc |>
+  dplyr::group_by(sex, predictor, level) |>
+  dplyr::summarise(
+    p_all = dplyr::first(na.omit(p_all)),
+    .groups = "drop"
+  )
+
+uni_wide_acc <- uni_tab_acc |>
+  dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
+  dplyr::select(sex, predictor, level, outcome, cell) |>
+  tidyr::pivot_wider(names_from = outcome, values_from = cell) |>
+  dplyr::left_join(p_all_tab_acc, by = c("sex", "predictor", "level")) |>
+  dplyr::relocate(p_all, .after = level) |>
+  dplyr::arrange(sex, predictor, level)
+
+uni_wide_acc
+
+
+# Eksportere til word
+
+library(flextable)
+library(officer)
+
+ft_acc <- flextable(uni_wide_acc) |> autofit()
+
+doc <- read_docx() |>
+  body_add_par("Univariate regression accelerometer (female & male)", style = "heading 1") |>
+  body_add_flextable(ft_acc)
+
+print(doc, target = "univariate_models_acc_female_male.docx")
+
+
+
+#Univariate models with CODA 
+
+##PBF females
+
+lm1_pbf_fem_SB_CoDA <- lm(pbf ~ zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_pbf_fem_SB_CoDA)
+confint(lm1_pbf_fem_SB_CoDA)
+nobs(lm1_pbf_fem_SB_CoDA)
+
+options(scipen=999)
+
+lm1_pbf_fem_sleep_CoDA <- lm(pbf ~ zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_pbf_fem_sleep_CoDA)
+confint(lm1_pbf_fem_sleep_CoDA)
+
+lm1_pbf_fem_LIPA_CoDA <- lm(pbf ~ zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_pbf_fem_LIPA_CoDA)
+confint(lm1_pbf_fem_LIPA_CoDA)
+
+lm1_pbf_fem_MVPA_CoDA <- lm(pbf ~ zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_pbf_fem_MVPA_CoDA)
+confint(lm1_pbf_fem_MVPA_CoDA)
+
+#Signifikans av hele komposisjonen p?? pbf
+
+library(car)
+
+linearHypothesis(
+  lm1_pbf_fem_SB_CoDA,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+##VFA females 
+
+lm1_vfa_fem_SB_CoDA <- lm(vfa ~ zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_vfa_fem_SB_CoDA)
+confint(lm1_vfa_fem_SB_CoDA)
+nobs(lm1_vfa_fem_SB_CoDA)
+
+options(scipen=999)
+
+lm1_vfa_fem_sleep_CoDA <- lm(vfa ~ zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_vfa_fem_sleep_CoDA)
+confint(lm1_vfa_fem_sleep_CoDA)
+
+lm1_vfa_fem_LIPA_CoDA <- lm(vfa ~ zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_vfa_fem_LIPA_CoDA)
+confint(lm1_vfa_fem_LIPA_CoDA)
+
+lm1_vfa_fem_MVPA_CoDA <- lm(vfa ~ zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le + age + publev, data = dfmodel1female_acc)
+
+summary(lm1_vfa_fem_MVPA_CoDA)
+confint(lm1_vfa_fem_MVPA_CoDA)
+
+#Signifikans av hele komposisjonen p?? VFA
+
+library(car)
+
+linearHypothesis(
+  lm1_vfa_fem_SB_CoDA,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+##PBF males
+
+lm1_pbf_male_SB_CoDA <- lm(pbf ~ zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_pbf_male_SB_CoDA)
+confint(lm1_pbf_male_SB_CoDA)
+nobs(lm1_pbf_male_SB_CoDA)
+
+options(scipen=999)
+
+lm1_pbf_male_sleep_CoDA <- lm(pbf ~ zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_pbf_male_sleep_CoDA)
+confint(lm1_pbf_male_sleep_CoDA)
+
+lm1_pbf_male_LIPA_CoDA <- lm(pbf ~ zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_pbf_male_LIPA_CoDA)
+confint(lm1_pbf_male_LIPA_CoDA)
+
+lm1_pbf_male_MVPA_CoDA <- lm(pbf ~ zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_pbf_male_MVPA_CoDA)
+confint(lm1_pbf_male_MVPA_CoDA)
+
+#Signifikans av hele komposisjonen p?? pbf
+
+library(car)
+
+linearHypothesis(
+  lm1_pbf_male_SB_CoDA,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+##VFA males 
+
+lm1_vfa_male_SB_CoDA <- lm(vfa ~ zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_vfa_male_SB_CoDA)
+confint(lm1_vfa_male_SB_CoDA)
+nobs(lm1_vfa_male_SB_CoDA)
+
+options(scipen=999)
+
+lm1_vfa_male_sleep_CoDA <- lm(vfa ~ zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_vfa_male_sleep_CoDA)
+confint(lm1_vfa_male_sleep_CoDA)
+
+lm1_vfa_male_LIPA_CoDA <- lm(vfa ~ zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_vfa_male_LIPA_CoDA)
+confint(lm1_vfa_male_LIPA_CoDA)
+
+lm1_vfa_male_MVPA_CoDA <- lm(vfa ~ zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le + age + publev, data = dfmodel1male_acc)
+
+summary(lm1_vfa_male_MVPA_CoDA)
+confint(lm1_vfa_male_MVPA_CoDA)
+
+#Signifikans av hele komposisjonen p?? VFA
+
+library(car)
+
+linearHypothesis(
+  lm1_vfa_male_SB_CoDA,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+
+
+#Similar procedures were conducted for supplementary analyses with BMI, waist-to-height ratio and waist circumference as outcome varibles
+
