@@ -1,4 +1,4 @@
-# CIT-body-compositon-R-script
+# CIT-body-compositon-R-scripts
 
 📘 Scripts for the article: “Childhood interpersonal trauma and adolescent obesity measured by body composition: the role of pain, psychological distress and objectively measured activity levels and sleep in the HUNT Study." (preliminary title, article not published)
 
