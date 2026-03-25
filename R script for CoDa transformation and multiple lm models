@@ -1,0 +1,916 @@
+##script for compositional data transformation and lm models
+#is partly inspired by/adapted from Von Rosen P. Analysing time-use composition as 
+#dependent variables in physical activity and sedentary behavipur research: 
+#differenct compositional data analysis approaches. J Act Sedentary Sleep Behav.
+#2023 NOv 2;2(1):23. doi: 10.1186/s44167-023-00033-5. & Chastin SFM, Palarea-Albaladejo J.
+#Consise Guide to Compositional Data Analysis for Physical Activity, Sedentary Behavior
+#And Sleep Research: Supplementary Material S2, in Chastin SFM, Palarea-Albaladejo J.,
+#Dontje ML, Skelton DA. "Combined effects of time spent in physical activity,
+#sedentary behavior and sleep on adiposty and cardiometabolic health markers: a novel 
+#compositional data analysis approach." 2015.
+
+
+##Get data file 
+
+Yh4 <- read_sav("Arbfil2.sav")
+names (Yh4)
+
+#Filter
+vt <- filter(Yh4,Include_Body_composition_data == 1 & Include_paper_2_accelerometer == 1 &  is.na(mean_PubDevScore_hr)==0
+             &is.na(CIT_Sev_index_010)==0& bmi_kategori_5!= 1
+             &is.na(musculoskeletal_pain_sites)==0&is.na(Frequent_headaches)==0&is.na(Psych_distress_7_of_11)==0)
+
+# Make as parts of 1
+vt$sleep <- vt$sleepMean3/86400
+vt$hvile<- vt$hvileMean3/86400
+vt$lett <- vt$lettMean3/86400
+vt$hard <- vt$hardMean3/86400
+summary(apply(vt[,c("sleep","hvile","lett","hard")],1,sum)) #1 ok
+
+
+# make simpler names
+vt <- vt %>%
+  rename(age = `PartAg@YH4BLM1`,
+         publev=mean_PubDevScore_hr,
+         pbf = `Pbf@YH4BLM1`,
+         vfa = `Vfa@YH4BLM1`,
+         waist = `WaistCirc@YH4BLM1`,
+         whr = Waist_to_height_ratio,
+         CIT = CIT_Sev_index_010,
+         ID = `PID@114875`,
+         pain = musculoskeletal_pain_sites,
+         head = Frequent_headaches,
+         psych = Psych_distress_7_of_11,
+         bmi_kat = bmi_kategori_5,
+         height = `Hei@YH4BLM1`)
+
+
+#Secure numeric and categorical variables are correctly applied
+vt <- vt %>% 
+  mutate(across(c(age, publev, pbf, vfa, waist, whr, CIT, psych, height, sleep, hvile, lett, hard, BMI_computed), ~ as.numeric(as.character(.))))
+
+vt$Sex <- factor(vt$Sex, levels = c(0,1), labels = c("Female","Male"))
+vt$pain <- factor(vt$pain, levels = c(1,2,3,4), labels = c("No pain", "one", "two", "Three or more sites"))
+vt$head <- factor(vt$head, levels = c(1,2), labels = c("Not frequent headaches", "Frequent headaches"))
+vt$bmi_kat <- factor(vt$bmi_kat, levels = c(2,3,4,5), labels = c("Normal weight", "Overweight", "Obese", "Severe obesity"))
+
+
+# make data material needed for the lm model
+dfmodel2 <- vt[,c("ID","sleep","hvile","lett","hard","Sex","age","CIT", "bmi_kat", "publev", "waist", "whr", "pbf", "vfa", "pain", "head", "psych", "height", "BMI_computed")]
+missingSummary(dfmodel2)# 3088 BDL (below detection limit) for CIT, det er forventet
+summary(dfmodel2)
+
+#Make as dataframe
+dfmodel2 <- as.data.frame(dfmodel2)
+nrow(dfmodel2) #3999
+
+##Subsamples male and female for linear regression models
+dfmodel2female <- dfmodel2 %>% filter(Sex == "Female")
+dfmodel2male <- dfmodel2 %>% filter (Sex =="Male")
+
+summary(dfmodel2female) #No NA
+summary(dfmodel2male) #No NA
+nrow(dfmodel2female) #2330
+nrow(dfmodel2male) #1669
+
+##Start with female sample
+
+#pivot-transformations with sleep, hvile, lett og hard as first component
+zsl.f <- pivotCoord(dfmodel2female[,c("sleep","hvile","lett","hard")], pivotvar=1)
+zhv.f <- pivotCoord(dfmodel2female[,c("sleep","hvile","lett","hard")], pivotvar=2)
+zle.f <- pivotCoord(dfmodel2female[,c("sleep","hvile","lett","hard")], pivotvar=3)
+zha.f <- pivotCoord(dfmodel2female[,c("sleep","hvile","lett","hard")], pivotvar=4)
+
+#test if same result using other procedure
+z.test.act <- cbind.data.frame(
+  dfmodel2female$sleep,
+  dfmodel2female$hvile,
+  dfmodel2female$lett,
+  dfmodel2female$hard
+)
+z.pv.test <- pivotCoord(z.test.act, pivotvar = 2)
+
+summary(zhv.f)
+summary(z.pv.test)
+#Similar result zhv.f and z.pv.test
+
+#Checking if similar result different order, NB need to be careful with pivotvar 
+A_zsl <- pivotCoord(dfmodel2female[,c("sleep","hvile","lett","hard")], pivotvar = 1)
+A_zhv <- pivotCoord(dfmodel2female[,c("sleep","hvile","lett","hard")], pivotvar = 2)
+
+B_zhv <- pivotCoord(dfmodel2female[,c("hvile","sleep","lett","hard")], pivotvar = 1)
+B_zsl <- pivotCoord(dfmodel2female[,c("hvile","sleep","lett","hard")], pivotvar = 2)
+
+all.equal(A_zsl, B_zsl) #TRUE
+all.equal(A_zhv, B_zhv) #TRUE
+
+
+#Inspecting
+summary(zsl.f)
+summary(zhv.f)
+summary(zle.f)
+summary(zha.f)
+
+# adding the pivot coordinates to data frame
+# according to Von Rosen line 32-34
+dfmodel2female <- data.frame(cbind(dfmodel2female, zsl.f,zhv.f,zle.f,zha.f))
+names(dfmodel2female) # changing to z-variable names, as Von Rosen line 99-100
+names(dfmodel2female)[20:31] <- paste(rep(c("zsl","zhv","zle","zha"), rep(3,4)),
+                                names(dfmodel2female)[20:31], sep="..")
+names(dfmodel2female) # remove unnecessary repetition mark
+names(dfmodel2female)[25] <- "zhv..lett_ha"
+
+
+##Pivot transformation male sample
+
+#pivot-transformations with sleep, hvile, lett og hard as first component
+zsl.m <- pivotCoord(dfmodel2male[,c("sleep","hvile","lett","hard")], pivotvar=1)
+zhv.m <- pivotCoord(dfmodel2male[,c("sleep","hvile","lett","hard")], pivotvar=2)
+zle.m <- pivotCoord(dfmodel2male[,c("sleep","hvile","lett","hard")], pivotvar=3)
+zha.m <- pivotCoord(dfmodel2male[,c("sleep","hvile","lett","hard")], pivotvar=4)
+
+#Checking order  
+A_zsl.m <- pivotCoord(dfmodel2male[,c("sleep","hvile","lett","hard")], pivotvar = 1)
+A_zhv.m <- pivotCoord(dfmodel2male[,c("sleep","hvile","lett","hard")], pivotvar = 2)
+
+B_zhv.m <- pivotCoord(dfmodel2male[,c("hvile","sleep","lett","hard")], pivotvar = 1)
+B_zsl.m <- pivotCoord(dfmodel2male[,c("hvile","sleep","lett","hard")], pivotvar = 2)
+
+all.equal(A_zsl.m, B_zsl.m) #TRUE
+all.equal(A_zhv.m, B_zhv.m) #TRUE
+
+
+#Inspecting
+summary(zsl.m)
+summary(zhv.m)
+summary(zle.m)
+summary(zha.m)
+
+# adding the pivot coordinates to data frame
+# according to Von Rosen line 32-34
+dfmodel2male <- data.frame(cbind(dfmodel2male, zsl.m,zhv.m,zle.m,zha.m))
+names(dfmodel2male) # changing to z-variable names, as Von Rosen line 99-100
+names(dfmodel2male)[20:31] <- paste(rep(c("zsl","zhv","zle","zha"), rep(3,4)),
+                                      names(dfmodel2male)[20:31], sep="..")
+names(dfmodel2male) # remove unnecessary repetition mark
+names(dfmodel2male)[25] <- "zhv..lett_ha"
+##DESCRIPTIVE CoDA, common for males and females
+
+#ternary plots
+
+df_female_tern <- dfmodel2female %>%
+  mutate(active = lett + hard) %>%
+  select(sleep, hvile, active)
+
+df_male_tern <- dfmodel2male %>%
+  mutate(active = lett + hard) %>%
+  select(sleep, hvile, active)
+
+p_female <- ggtern ()+
+  stat_density_tern(
+  data = df_female_tern, 
+  aes(x = hvile, y = active, z = sleep, fill = after_stat(level)),
+                    geom = "polygon",
+                    bins = 30,
+                    alpha = 0.8)+
+  geom_point(size = 0.5, alpha = 0.3) +
+  scale_fill_viridis_c(option = "magma")+
+  labs(
+    title = "Daily movement composition in females",
+    x = "SB",
+    y = "Physical activity",
+    z = "Sleep",
+    fill = "Density"
+  ) +
+  theme_bw() +
+  theme_showarrows()
+
+p_female
+
+ggsave(
+  filename = "ternary_female.png",
+  plot = p_female,
+  width = 8,        # inches
+  height = 7,       # inches
+  dpi = 300         # standard for publikasjoner
+)
+
+
+p_male <- ggtern ()+
+  stat_density_tern(
+    data = df_male_tern, 
+    aes(x = hvile, y = active, z = sleep, fill = after_stat(level)),
+    geom = "polygon",
+    bins = 30,
+    alpha = 0.8)+
+  geom_point(size = 0.5, alpha = 0.3) +
+  scale_fill_viridis_c(option = "magma")+
+  labs(
+    title = "Daily movement composition in males",
+    x = "SB",
+    y = "Physical activity",
+    z = "Sleep",
+    fill = "Density"
+  ) +
+  theme_bw() +
+  theme_showarrows()
+
+p_male
+
+ggsave(
+  filename = "ternary_male.png",
+  plot = p_male,
+  width = 8,        # inches
+  height = 7,       # inches
+  dpi = 300         # standard for publikasjoner
+)
+
+##Plot female and male side by side
+
+g_female <- ggplotGrob(p_female)
+g_male   <- ggplotGrob(p_male)
+
+combined <- arrangeGrob(
+  g_female, g_male,
+  ncol = 2,
+  top = textGrob(
+    "Ternary plots by sex",
+    gp = gpar(fontface = "bold", fontsize = 14)
+  )
+)
+
+grid.newpage()
+grid.draw(combined)
+
+
+ggsave(
+  filename = "ternary_combined_fem_male.png",
+  plot = combined,
+  width = 10,        # inches
+  height = 7,       # inches
+  dpi = 300         # standard for publikasjoner
+)
+
+
+#Variation matrix
+Var_mat_fem <- acomp(dfmodel2female[, c("hvile", "sleep", "lett", "hard")])
+vm_female <- compositions::variation(Var_mat_fem)
+vm_female
+
+Var_mat_male <- acomp(dfmodel2male[, c("hvile", "sleep", "lett", "hard")])
+vm_male <- compositions::variation(Var_mat_male)
+vm_male
+
+#Save as file
+write.table(vm_female,
+            file = "variation_female.txt",
+            sep = "\t",            # tabulator-separert, lett ?? lese i Excel og Notepad
+            quote = FALSE,
+            col.names = NA)
+
+write.table(vm_male,
+            file = "variation_male.txt",
+            sep = "\t",
+            quote = FALSE,
+            col.names = NA)
+
+#Testing that the var matrix is independent of order of behaviours in composition
+#Testing only in female df
+X1 <- acomp(dfmodel2female[, c("sleep","hvile","lett","hard")])
+X2 <- acomp(dfmodel2female[, c("hvile","sleep","lett","hard")])
+V1 <- compositions::variation(X1)
+V2 <- compositions::variation(X2)
+# Sorter rader og kolonner likt f??r sammenlikning
+V2_reordered <- V2[c("sleep","hvile","lett","hard"),
+                   c("sleep","hvile","lett","hard")]
+all.equal(V1, V2_reordered) # TRUE
+V1
+V2_reordered
+#Skal v??re helt identiske
+
+
+#HOVEDMODELLER MODEL 2
+
+#Kj??re modeller females og males per outcome
+#For Coda kj??res samme modell fire ganger der hver av de fire treer-parene med ilr-koordinater inkluderes i analysen per gang. 
+#Alle andre koeffisienter skal holde seg like da hele komposisjonen er inne p?? likt. 
+
+#funksjoner for ?? kj??re alle modeller samtidig og trekke ut resultater i tabell. 
+#Preds endres per gang for de fire parene med ilr-koordinater, hold de andre variablene konstant
+
+preds_multi_SB <- c(
+  "CIT",
+  "pain",
+  "head",
+  "psych",
+  "zhv..hvile_sl.le.ha",
+  "zhv..sleep_le.ha",
+  "zhv..lett_ha"
+)
+
+preds_multi_sleep <- c(
+  "CIT",
+  "pain",
+  "head",
+  "psych",
+  "zsl..sleep_hv.le.ha",
+  "zsl..hvile_le.ha",
+  "zsl..lett_ha"
+)
+
+preds_multi_LIPA <- c(
+  "CIT",
+  "pain",
+  "head",
+  "psych",
+  "zle..lett_sl.hv.ha",
+  "zle..sleep_hv.ha",
+  "zle..hvile_ha"
+)
+
+preds_multi_MVPA <- c(
+  "CIT",
+  "pain",
+  "head",
+  "psych",
+  "zha..hard_sl.hv.le",
+  "zha..sleep_hv.le",
+  "zha..hvile_le"
+)
+
+outs_multi   <- c("whr", "waist", "pbf", "vfa")
+covars_multi <- c("age", "publev")
+
+#Hjelpefunksjon for samlet p-verdi 
+get_global_p_multi <- function(model, x) {
+  a <- anova(model)
+  if (x %in% rownames(a)) a[x, "Pr(>F)"] else NA_real_
+} #end function
+
+#funksjon for multivariat modell
+
+fit_multi_one_multi <- function(data, y, preds, covars) {
+  
+  f <- as.formula(
+    paste(y, "~",
+          paste(c(preds, covars), collapse = " + "))
+  )
+  
+  m <- lm(f, data = data)
+  
+  td <- broom::tidy(m, conf.int = TRUE) |>
+    dplyr::filter(term != "(Intercept)")
+  
+  purrr::map_dfr(preds, function(x) {
+    
+    is_fac   <- is.factor(data[[x]])
+    global_p <- get_global_p_multi(m, x)
+    
+    td_x <- if (is_fac) {
+      td |> dplyr::filter(startsWith(term, paste0(x)))
+    } else {
+      td |> dplyr::filter(term == x)
+    }
+    
+    td_x |>
+      dplyr::transmute(
+        outcome   = y,
+        predictor = x,
+        term      = term,
+        level     = dplyr::if_else(term == x, "per unit",
+                                   stringr::str_remove(term, paste0("^", x))),
+        N         = stats::nobs(m),
+        beta      = estimate,
+        lo        = conf.low,
+        hi        = conf.high,
+        p_value   = p.value,
+        p_global  = global_p
+      )
+  })
+} #end function
+
+#Funksjon for ?? kj??re alle multivariate modeller
+run_multi_set <- function(data, sex_label, outs, preds, covars) {
+  
+  purrr::map_dfr(
+    outs,
+    ~ fit_multi_one_multi(data, y = .x, preds = preds, covars = covars)
+  ) |>
+    dplyr::mutate(sex = sex_label) |>
+    dplyr::relocate(sex, .before = outcome)
+} #end function
+
+
+#Kj??r med SB overst i pivotCoord
+
+multi_res_SB <- dplyr::bind_rows(
+  run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_SB, covars_multi),
+  run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_SB, covars_multi)
+)
+
+#Lage tabell
+multi_tab_SB <- multi_res_SB |>
+  dplyr::mutate(
+    beta = as.numeric(beta),
+    lo   = as.numeric(lo),
+    hi   = as.numeric(hi),
+    
+    beta_r = round(beta, 3),
+    lo_r   = round(lo, 3),
+    hi_r   = round(hi, 3),
+    
+    p = dplyr::case_when(
+      is.na(p_value) ~ NA_character_,
+      p_value < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_value, format = "f", digits = 3)
+    ),
+    
+    p_all = dplyr::case_when(
+      is.na(p_global) ~ NA_character_,
+      p_global < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_global, format = "f", digits = 3)
+    ),
+    
+    beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
+  ) |>
+  dplyr::select(
+    sex, outcome, predictor, level, N,
+    beta_ci, p, p_all
+  ) |>
+  dplyr::arrange(sex, outcome, predictor, level)
+
+multi_tab_SB
+
+
+p_all_tab_multi_SB <- multi_tab_SB |>
+  dplyr::group_by(sex, predictor, level) |>
+  dplyr::summarise(
+    p_all = dplyr::first(na.omit(p_all)),
+    .groups = "drop"
+  )
+
+#til wide format - i dette scriptet for SB rapporterer overall p for 
+#kategoriske variabler per utfall, det gj??res kun i dette skriptet
+#da denne er lik i de tre analysene med sleep, LIPA og MVPA under
+
+multi_wide_SB <- multi_tab_SB |>
+  dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
+  dplyr::select(sex, predictor, level, outcome, cell, p_all) |>
+  tidyr::pivot_wider(
+    names_from = outcome,
+    values_from = c(cell, p_all),
+    names_sep = "_"
+  ) |>
+  dplyr::arrange(sex, predictor, level)
+
+multi_wide_SB
+
+
+#Kj??re med sleep overst i Pivotcoord
+multi_res_sleep <- dplyr::bind_rows(
+  run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_sleep, covars_multi),
+  run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_sleep, covars_multi)
+)
+
+multi_tab_sleep <- multi_res_sleep |>
+  dplyr::mutate(
+    beta = as.numeric(beta),
+    lo   = as.numeric(lo),
+    hi   = as.numeric(hi),
+    
+    beta_r = round(beta, 3),
+    lo_r   = round(lo, 3),
+    hi_r   = round(hi, 3),
+    
+    p = dplyr::case_when(
+      is.na(p_value) ~ NA_character_,
+      p_value < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_value, format = "f", digits = 3)
+    ),
+    
+    p_all = dplyr::case_when(
+      is.na(p_global) ~ NA_character_,
+      p_global < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_global, format = "f", digits = 3)
+    ),
+    
+    beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
+  ) |>
+  dplyr::select(
+    sex, outcome, predictor, level, N,
+    beta_ci, p, p_all
+  ) |>
+  dplyr::arrange(sex, outcome, predictor, level)
+
+multi_tab_sleep
+
+p_all_tab_multi_sleep <- multi_tab_sleep |>
+  dplyr::group_by(sex, predictor, level) |>
+  dplyr::summarise(
+    p_all = dplyr::first(na.omit(p_all)),
+    .groups = "drop"
+  )
+
+multi_wide_sleep <- multi_tab_sleep |>
+  dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
+  dplyr::select(sex, predictor, level, outcome, cell) |>
+  tidyr::pivot_wider(
+    names_from = outcome,
+    values_from = cell
+  ) |>
+  dplyr::left_join(
+    p_all_tab_multi_sleep,
+    by = c("sex", "predictor", "level")
+  ) |>
+  dplyr::relocate(p_all, .after = level) |>
+  dplyr::arrange(sex, predictor, level)
+
+multi_wide_sleep
+
+
+#Kj??re med LIPA overst i Pivotcoord
+multi_res_LIPA <- dplyr::bind_rows(
+  run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_LIPA, covars_multi),
+  run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_LIPA, covars_multi)
+)
+
+multi_tab_LIPA <- multi_res_LIPA |>
+  dplyr::mutate(
+    beta = as.numeric(beta),
+    lo   = as.numeric(lo),
+    hi   = as.numeric(hi),
+    
+    beta_r = round(beta, 3),
+    lo_r   = round(lo, 3),
+    hi_r   = round(hi, 3),
+    
+    p = dplyr::case_when(
+      is.na(p_value) ~ NA_character_,
+      p_value < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_value, format = "f", digits = 3)
+    ),
+    
+    p_all = dplyr::case_when(
+      is.na(p_global) ~ NA_character_,
+      p_global < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_global, format = "f", digits = 3)
+    ),
+    
+    beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
+  ) |>
+  dplyr::select(
+    sex, outcome, predictor, level, N,
+    beta_ci, p, p_all
+  ) |>
+  dplyr::arrange(sex, outcome, predictor, level)
+
+multi_tab_LIPA
+
+p_all_tab_multi_LIPA <- multi_tab_LIPA |>
+  dplyr::group_by(sex, predictor, level) |>
+  dplyr::summarise(
+    p_all = dplyr::first(na.omit(p_all)),
+    .groups = "drop"
+  )
+
+multi_wide_LIPA <- multi_tab_LIPA |>
+  dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
+  dplyr::select(sex, predictor, level, outcome, cell) |>
+  tidyr::pivot_wider(
+    names_from = outcome,
+    values_from = cell
+  ) |>
+  dplyr::left_join(
+    p_all_tab_multi_LIPA,
+    by = c("sex", "predictor", "level")
+  ) |>
+  dplyr::relocate(p_all, .after = level) |>
+  dplyr::arrange(sex, predictor, level)
+
+multi_wide_LIPA
+
+
+#Kj??re med MVPA overst i Pivotcoord
+multi_res_MVPA <- dplyr::bind_rows(
+  run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_MVPA, covars_multi),
+  run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_MVPA, covars_multi)
+)
+
+multi_tab_MVPA <- multi_res_MVPA |>
+  dplyr::mutate(
+    beta = as.numeric(beta),
+    lo   = as.numeric(lo),
+    hi   = as.numeric(hi),
+    
+    beta_r = round(beta, 3),
+    lo_r   = round(lo, 3),
+    hi_r   = round(hi, 3),
+    
+    p = dplyr::case_when(
+      is.na(p_value) ~ NA_character_,
+      p_value < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_value, format = "f", digits = 3)
+    ),
+    
+    p_all = dplyr::case_when(
+      is.na(p_global) ~ NA_character_,
+      p_global < 0.001 ~ "<0.001",
+      TRUE ~ formatC(p_global, format = "f", digits = 3)
+    ),
+    
+    beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
+  ) |>
+  dplyr::select(
+    sex, outcome, predictor, level, N,
+    beta_ci, p, p_all
+  ) |>
+  dplyr::arrange(sex, outcome, predictor, level)
+
+multi_tab_MVPA
+
+p_all_tab_multi_MVPA <- multi_tab_MVPA |>
+  dplyr::group_by(sex, predictor, level) |>
+  dplyr::summarise(
+    p_all = dplyr::first(na.omit(p_all)),
+    .groups = "drop"
+  )
+
+multi_wide_MVPA <- multi_tab_MVPA |>
+  dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
+  dplyr::select(sex, predictor, level, outcome, cell) |>
+  tidyr::pivot_wider(
+    names_from = outcome,
+    values_from = cell
+  ) |>
+  dplyr::left_join(
+    p_all_tab_multi_MVPA,
+    by = c("sex", "predictor", "level")
+  ) |>
+  dplyr::relocate(p_all, .after = level) |>
+  dplyr::arrange(sex, predictor, level)
+
+multi_wide_MVPA
+
+#Have checked that the lm results from using functions above is similar to doing 
+#single lm models 
+#all coefficients of other than coda variables are similar across models
+
+# Export to word file
+
+ft_multi_SB <- flextable(multi_wide_SB) |> autofit()
+
+doc_SB <- read_docx() |>
+  body_add_par("Multivariate regression SB (female & male)", style = "heading 1") |>
+  body_add_flextable(ft_multi_SB)
+
+print(doc_SB, target = "multivariate_models_female_male_SB.docx")
+
+#Sleep
+ft_multi_sleep <- flextable(multi_wide_sleep) |> autofit()
+
+doc_sleep <- read_docx() |>
+  body_add_par("Multivariate regression sleep (female & male)", style = "heading 1") |>
+  body_add_flextable(ft_multi_sleep)
+
+print(doc_sleep, target = "multivariate_models_female_male_sleep.docx")
+
+#LIPA
+ft_multi_LIPA <- flextable(multi_wide_LIPA) |> autofit()
+
+doc_LIPA <- read_docx() |>
+  body_add_par("Multivariate regression LIPA (female & male)", style = "heading 1") |>
+  body_add_flextable(ft_multi_LIPA)
+
+print(doc_LIPA, target = "multivariate_models_female_male_LIPA.docx")
+
+#MVPA
+ft_multi_MVPA <- flextable(multi_wide_MVPA) |> autofit()
+
+doc_MVPA <- read_docx() |>
+  body_add_par("Multivariate regression MVPA (female & male)", style = "heading 1") |>
+  body_add_flextable(ft_multi_MVPA)
+
+print(doc_MVPA, target = "multivariate_models_female_male_MVPA.docx")
+
+
+#SEPERATE LLM MODELS - needed to check significance of the whole composition and 
+#quality check above functions
+
+##PERCENTAGE BODY FAT
+
+lm2_pbf_fem_full <- lm(pbf ~ CIT + age + publev + zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full <- lm(pbf ~ CIT + age + publev + zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full)
+confint(lm2_pbf_fem_full)
+summary(lm2_pbf_male_full)
+confint(lm2_pbf_male_full)
+
+#PBF Sleep
+
+lm2_pbf_fem_full_sle <- lm(pbf ~ CIT + age + publev + zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha  + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full_sle <- lm(pbf ~ CIT + age + publev + zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha  + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full_sle)
+confint(lm2_pbf_fem_full_sle)
+summary(lm2_pbf_male_full_sle)
+confint(lm2_pbf_male_full_sle)
+
+#PBF LIPA
+lm2_pbf_fem_full_LIPA <- lm(pbf ~ CIT + age + publev + zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha  + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full_LIPA <- lm(pbf ~ CIT + age + publev + zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha  + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full_LIPA)
+confint(lm2_pbf_fem_full_LIPA)
+summary(lm2_pbf_male_full_LIPA)
+confint(lm2_pbf_male_full_LIPA)
+
+#PBF MVPA
+lm2_pbf_fem_full_MVPA <- lm(pbf ~ CIT + age + publev + zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le  + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full_MVPA <- lm(pbf ~ CIT + age + publev + zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le  + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full_MVPA)
+confint(lm2_pbf_fem_full_MVPA)
+summary(lm2_pbf_male_full_MVPA)
+confint(lm2_pbf_male_full_MVPA)
+
+#Signifikans av hele komposisjonen PBF
+
+linearHypothesis(
+  lm2_pbf_fem_full,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+linearHypothesis(
+  lm2_pbf_male_full,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+#Assumptions
+
+#Linearity and homoscedasticity
+plot(lm2_pbf_fem_full, which = 1) #ingen tydelig heterosked
+plot(lm2_pbf_male_full, which = 1) #mild heterosked
+
+#Normality of residuals
+plot(lm2_pbf_fem_full, which = 2) #linearity ok
+plot(lm2_pbf_male_full, which = 2) #linearity ok
+
+#Influential outlying observations
+plot(lm2_pbf_fem_full, which = 4)
+plot(lm2_pbf_male_full, which = 4)
+
+#Sjekke outliere i SPSS
+options(scipen=999)
+options(scipen=0)
+dfmodel2female$ID[726] #XX
+dfmodel2female$ID[1288] #XX
+dfmodel2female$ID[24] #XX
+#Sjekket SPSS, lav pbf, men innenfor normalen
+
+dfmodel2male$ID[19] #XX
+dfmodel2male$ID[60] #XX
+dfmodel2male$ID[16] #XX
+
+#Innenfor normalen
+
+
+#SENSITIVITY ANALYSIS
+
+#Sensanalyser med hver aktivitet for seg i modellen
+
+lm2_pbf_fem_full_sens_sleep <- lm(pbf ~ CIT + age + publev + sleep_h + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full_sens_sleep <- lm(pbf ~ CIT + age + publev + sleep_h + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full_sens_sleep) #Sleep gets sign like in univariable models, else no changes.
+confint(lm2_pbf_fem_full_sens_sleep)
+summary(lm2_pbf_male_full_sens_sleep) #Sleep gets sign like in univariable models, else no changes.
+confint(lm2_pbf_male_full_sens_sleep)
+
+lm2_pbf_fem_full_sens_hvile <- lm(pbf ~ CIT + age + publev + hvile_h + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full_sens_hvile <- lm(pbf ~ CIT + age + publev + hvile_h + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full_sens_hvile) #Similar patterns as before, although smaller coeff SB (like univariable models)
+confint(lm2_pbf_fem_full_sens_hvile)
+summary(lm2_pbf_male_full_sens_hvile)#Similar patterns as before, although smaller coeff SB (like univariable models)
+confint(lm2_pbf_male_full_sens_hvile)
+
+lm2_pbf_fem_full_sens_lett <- lm(pbf ~ CIT + age + publev + lett_h + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full_sens_lett <- lm(pbf ~ CIT + age + publev + lett_h + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full_sens_lett) #LIPA negative dir and supersign. (as in univaribale models) Else no differences.
+confint(lm2_pbf_fem_full_sens_lett)
+summary(lm2_pbf_male_full_sens_lett) #LIPA negative dir and sign. (as in univariable models) Else no differences.
+confint(lm2_pbf_male_full_sens_lett)
+
+lm2_pbf_fem_full_sens_hard <- lm(pbf ~ CIT + age + publev + hard_h + pain + head + psych, data = dfmodel2female)
+lm2_pbf_male_full_sens_hard <- lm(pbf ~ CIT + age + publev + hard_h + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_pbf_fem_full_sens_hard) #CIT gets sign (same dir (pos) and effect size). Else no changes.
+confint(lm2_pbf_fem_full_sens_hard)
+summary(lm2_pbf_male_full_sens_hard) #No big changes.
+confint(lm2_pbf_male_full_sens_hard)
+
+
+
+##VISCERAL FAT AREA
+
+lm2_vfa_fem_full <- lm(vfa ~ CIT + age + publev + zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + pain + head + psych, data = dfmodel2female)
+lm2_vfa_male_full <- lm(vfa ~ CIT + age + publev + zhv..hvile_sl.le.ha + zhv..sleep_le.ha + zhv..lett_ha + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_vfa_fem_full)
+confint(lm2_vfa_fem_full)
+summary(lm2_vfa_male_full)
+confint(lm2_vfa_male_full)
+
+#VFA Sleep
+
+lm2_vfa_fem_full_sle <- lm(vfa ~ CIT + age + publev + zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha  + pain + head + psych, data = dfmodel2female)
+lm2_vfa_male_full_sle <- lm(vfa ~ CIT + age + publev + zsl..sleep_hv.le.ha + zsl..hvile_le.ha + zsl..lett_ha  + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_vfa_fem_full_sle)
+confint(lm2_vfa_fem_full_sle)
+summary(lm2_vfa_male_full_sle)
+confint(lm2_vfa_male_full_sle)
+
+#VFA LIPA
+lm2_vfa_fem_full_LIPA <- lm(vfa ~ CIT + age + publev + zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha  + pain + head + psych, data = dfmodel2female)
+lm2_vfa_male_full_LIPA <- lm(vfa ~ CIT + age + publev + zle..lett_sl.hv.ha + zle..sleep_hv.ha + zle..hvile_ha  + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_vfa_fem_full_LIPA)
+confint(lm2_vfa_fem_full_LIPA)
+summary(lm2_vfa_male_full_LIPA)
+confint(lm2_vfa_male_full_LIPA)
+
+#VFA MVPA
+lm2_vfa_fem_full_MVPA <- lm(vfa ~ CIT + age + publev + zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le  + pain + head + psych, data = dfmodel2female)
+lm2_vfa_male_full_MVPA <- lm(vfa ~ CIT + age + publev + zha..hard_sl.hv.le + zha..sleep_hv.le  + zha..hvile_le  + pain + head + psych, data = dfmodel2male)
+
+summary(lm2_vfa_fem_full_MVPA)
+confint(lm2_vfa_fem_full_MVPA)
+summary(lm2_vfa_male_full_MVPA)
+confint(lm2_vfa_male_full_MVPA)
+
+#Signifikans av hele komposisjonen p?? VFA
+
+linearHypothesis(
+  lm2_vfa_fem_full,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+linearHypothesis(
+  lm2_vfa_male_full,
+  c("zhv..hvile_sl.le.ha = 0",
+    "zhv..sleep_le.ha = 0",
+    "zhv..lett_ha = 0")
+)
+
+
+#Assumptions
+
+#Linearity and homoscedasticity
+plot(lm2_vfa_fem_full, which = 1) #moderat heterosked, gj??r robust test
+plot(lm2_vfa_male_full, which = 1) #moderat heteosked, gj??r robust test
+
+#Normality of residuals
+plot(lm2_vfa_fem_full, which = 2) #ok
+plot(lm2_vfa_male_full, which = 2)#avviker litt fra linearitet, men ok
+
+#Influential outlying observations
+plot(lm2_vfa_fem_full, which = 4)
+plot(lm2_vfa_male_full, which = 4)
+
+#Sjekke outliere i SPSS
+options(scipen=999)
+options(scipen=0)
+dfmodel2female$ID[8] #XX
+dfmodel2female$ID[24] #XX
+dfmodel2female$ID[26] #XX
+#Innenfor normalen
+
+dfmodel2male$ID[19] #XX
+
+#Innenfor normalen
+
+#Robust test
+library(sandwich)
+library(lmtest)
+
+coeftest(lm2_vfa_fem_full, vcov = vcovHC(lm2_vfa_fem_full, type = "HC3"))
+#No changes that matter
+
+coeftest(lm2_vfa_male_full, vcov = vcovHC(lm2_vfa_male_full, type = "HC3"))
+#Almost same as normal lm
+
+# 95 % CI med samme robuste HC3-kovarians
+coefci(lm2_vfa_fem_full, vcov. = vcovHC(lm2_vfa_fem_full, type = "HC3"), level = 0.95)
+#No changes that matter
+
+coefci(lm2_vfa_male_full, vcov. = vcovHC(lm2_vfa_male_full, type = "HC3"), level = 0.95)
+#No changes that matter
