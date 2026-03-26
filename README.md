@@ -14,19 +14,24 @@ The scripts allow reproduction of the statistical analyses and figures related t
 Compositional_data_analysis.R # Original analysis script (without data) 
 Ternary_plots_by_sex.R # Original analysis script (without data)
 
-🖥️ Requirements (to be updated)
+🖥️ Requirements
 
 R version: ≥ 4.2
 
 Required packages for CoDA:
 
-boot
-
-nlme
-
-foreign
-
 robCompositions
+
+compositions
+
+car
+
+
+Required packages for export to word:
+
+flextable
+
+officer
 
 Required packages for ternary plots:
 
@@ -36,9 +41,23 @@ dplyr
 
 ggplot2
 
-You can install all required packages with:
+grid
 
-install.packages(c("boot", "nlme", "robCompositions", "foreign", "dplyr", "ggtern", "ggplot2")) (To be updated)
+gridExtra
+
+Other relevant packages:
+
+dplyr
+
+tidyr
+
+purrr
+
+haven
+
+You can install all required packages with typing install.packages and name in "", example:
+
+install.packages(c( "robCompositions", "dplyr", "ggtern", "ggplot2", "haven")) 
 
 ▶️ How to run
 
