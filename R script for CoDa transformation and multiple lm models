@@ -1,4 +1,4 @@
-##script for compositional data transformation and lm models
+##This R script for compositional data transformation and lm models
 #is partly inspired by/adapted from Von Rosen P. Analysing time-use composition as 
 #dependent variables in physical activity and sedentary behavipur research: 
 #differenct compositional data analysis approaches. J Act Sedentary Sleep Behav.
@@ -57,7 +57,7 @@ vt$bmi_kat <- factor(vt$bmi_kat, levels = c(2,3,4,5), labels = c("Normal weight"
 
 # make data material needed for the lm model
 dfmodel2 <- vt[,c("ID","sleep","hvile","lett","hard","Sex","age","CIT", "bmi_kat", "publev", "waist", "whr", "pbf", "vfa", "pain", "head", "psych", "height", "BMI_computed")]
-missingSummary(dfmodel2)# 3088 BDL (below detection limit) for CIT, det er forventet
+missingSummary(dfmodel2)# 3088 BDL (below detection limit) for CIT, which is expected
 summary(dfmodel2)
 
 #Make as dataframe
@@ -72,6 +72,7 @@ summary(dfmodel2female) #No NA
 summary(dfmodel2male) #No NA
 nrow(dfmodel2female) #2330
 nrow(dfmodel2male) #1669
+
 
 ##Start with female sample
 
@@ -154,10 +155,14 @@ names(dfmodel2male)[20:31] <- paste(rep(c("zsl","zhv","zle","zha"), rep(3,4)),
                                       names(dfmodel2male)[20:31], sep="..")
 names(dfmodel2male) # remove unnecessary repetition mark
 names(dfmodel2male)[25] <- "zhv..lett_ha"
-##DESCRIPTIVE CoDA, common for males and females
 
-#ternary plots
 
+##DESCRIPTIVE CoDA, combined males and females
+
+#Ternary plots
+library(ggtern)
+
+#Combine LIPA (lett) and MVPA (hard) as physical activity
 df_female_tern <- dfmodel2female %>%
   mutate(active = lett + hard) %>%
   select(sleep, hvile, active)
@@ -166,6 +171,7 @@ df_male_tern <- dfmodel2male %>%
   mutate(active = lett + hard) %>%
   select(sleep, hvile, active)
 
+#Make ternary plot
 p_female <- ggtern ()+
   stat_density_tern(
   data = df_female_tern, 
@@ -187,6 +193,7 @@ p_female <- ggtern ()+
 
 p_female
 
+#Save ternary plot as png
 ggsave(
   filename = "ternary_female.png",
   plot = p_female,
@@ -195,7 +202,7 @@ ggsave(
   dpi = 300         # standard for publikasjoner
 )
 
-
+#Make ternary plot
 p_male <- ggtern ()+
   stat_density_tern(
     data = df_male_tern, 
@@ -217,6 +224,7 @@ p_male <- ggtern ()+
 
 p_male
 
+#Save ternary plot as png
 ggsave(
   filename = "ternary_male.png",
   plot = p_male,
@@ -224,6 +232,7 @@ ggsave(
   height = 7,       # inches
   dpi = 300         # standard for publikasjoner
 )
+
 
 ##Plot female and male side by side
 
@@ -242,7 +251,7 @@ combined <- arrangeGrob(
 grid.newpage()
 grid.draw(combined)
 
-
+#save as png
 ggsave(
   filename = "ternary_combined_fem_male.png",
   plot = combined,
@@ -252,7 +261,7 @@ ggsave(
 )
 
 
-#Variation matrix
+#Variation matrix separate for each sex
 Var_mat_fem <- acomp(dfmodel2female[, c("hvile", "sleep", "lett", "hard")])
 vm_female <- compositions::variation(Var_mat_fem)
 vm_female
@@ -286,17 +295,17 @@ V2_reordered <- V2[c("sleep","hvile","lett","hard"),
 all.equal(V1, V2_reordered) # TRUE
 V1
 V2_reordered
-#Skal v??re helt identiske
+#Should be identical
 
 
-#HOVEDMODELLER MODEL 2
+#MAIN MULTIPLE REGRESSION MODELS
 
-#Kj??re modeller females og males per outcome
-#For Coda kj??res samme modell fire ganger der hver av de fire treer-parene med ilr-koordinater inkluderes i analysen per gang. 
-#Alle andre koeffisienter skal holde seg like da hele komposisjonen er inne p?? likt. 
+#Models are run for males and females separately per outcome
+#For CoDA, the same model is run four times, with each of the four tree pairs with ilr coordinates included in the analysis each time
+#Results from all other variables should be stable as the whole composition is included in the model every time
 
-#funksjoner for ?? kj??re alle modeller samtidig og trekke ut resultater i tabell. 
-#Preds endres per gang for de fire parene med ilr-koordinater, hold de andre variablene konstant
+#Below are functions to run the models and retrieve results
+#Pivot coordinate preds change per time for the four pairs of ilr coordinates, keep the other variables constant
 
 preds_multi_SB <- c(
   "CIT",
@@ -341,13 +350,13 @@ preds_multi_MVPA <- c(
 outs_multi   <- c("whr", "waist", "pbf", "vfa")
 covars_multi <- c("age", "publev")
 
-#Hjelpefunksjon for samlet p-verdi 
+#Helper function for global p value for categorical variables with several categories
 get_global_p_multi <- function(model, x) {
   a <- anova(model)
   if (x %in% rownames(a)) a[x, "Pr(>F)"] else NA_real_
 } #end function
 
-#funksjon for multivariat modell
+#Function for multivariable model
 
 fit_multi_one_multi <- function(data, y, preds, covars) {
   
@@ -389,7 +398,7 @@ fit_multi_one_multi <- function(data, y, preds, covars) {
   })
 } #end function
 
-#Funksjon for ?? kj??re alle multivariate modeller
+#Function to run several multivariable models
 run_multi_set <- function(data, sex_label, outs, preds, covars) {
   
   purrr::map_dfr(
@@ -401,14 +410,14 @@ run_multi_set <- function(data, sex_label, outs, preds, covars) {
 } #end function
 
 
-#Kj??r med SB overst i pivotCoord
+#Run first with preds where pivot coordinates for "SB first" is included
 
 multi_res_SB <- dplyr::bind_rows(
   run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_SB, covars_multi),
   run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_SB, covars_multi)
 )
 
-#Lage tabell
+#make table
 multi_tab_SB <- multi_res_SB |>
   dplyr::mutate(
     beta = as.numeric(beta),
@@ -449,9 +458,7 @@ p_all_tab_multi_SB <- multi_tab_SB |>
     .groups = "drop"
   )
 
-#til wide format - i dette scriptet for SB rapporterer overall p for 
-#kategoriske variabler per utfall, det gj??res kun i dette skriptet
-#da denne er lik i de tre analysene med sleep, LIPA og MVPA under
+#To wide format including p_all, NB this is only done in the current table, as this is the same for the next three analyses
 
 multi_wide_SB <- multi_tab_SB |>
   dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
@@ -466,7 +473,7 @@ multi_wide_SB <- multi_tab_SB |>
 multi_wide_SB
 
 
-#Kj??re med sleep overst i Pivotcoord
+#Run with pivot coordinates where sleep is first
 multi_res_sleep <- dplyr::bind_rows(
   run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_sleep, covars_multi),
   run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_sleep, covars_multi)
@@ -528,7 +535,7 @@ multi_wide_sleep <- multi_tab_sleep |>
 multi_wide_sleep
 
 
-#Kj??re med LIPA overst i Pivotcoord
+#LIPA first 
 multi_res_LIPA <- dplyr::bind_rows(
   run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_LIPA, covars_multi),
   run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_LIPA, covars_multi)
@@ -590,7 +597,7 @@ multi_wide_LIPA <- multi_tab_LIPA |>
 multi_wide_LIPA
 
 
-#Kj??re med MVPA overst i Pivotcoord
+#MVPA first
 multi_res_MVPA <- dplyr::bind_rows(
   run_multi_set(dfmodel2female, "female", outs_multi, preds_multi_MVPA, covars_multi),
   run_multi_set(dfmodel2male,   "male",   outs_multi, preds_multi_MVPA, covars_multi)
@@ -653,7 +660,7 @@ multi_wide_MVPA
 
 #Have checked that the lm results from using functions above is similar to doing 
 #single lm models 
-#all coefficients of other than coda variables are similar across models
+#all coefficients of other than CoDA variables are similar across models
 
 # Export to word file
 
@@ -734,7 +741,7 @@ confint(lm2_pbf_fem_full_MVPA)
 summary(lm2_pbf_male_full_MVPA)
 confint(lm2_pbf_male_full_MVPA)
 
-#Signifikans av hele komposisjonen PBF
+#Signifcance of whole composition
 
 linearHypothesis(
   lm2_pbf_fem_full,
@@ -753,8 +760,8 @@ linearHypothesis(
 #Assumptions
 
 #Linearity and homoscedasticity
-plot(lm2_pbf_fem_full, which = 1) #ingen tydelig heterosked
-plot(lm2_pbf_male_full, which = 1) #mild heterosked
+plot(lm2_pbf_fem_full, which = 1) #no apparent heteroscedasticity
+plot(lm2_pbf_male_full, which = 1) #mild heteroscedasticity, but ok
 
 #Normality of residuals
 plot(lm2_pbf_fem_full, which = 2) #linearity ok
@@ -764,57 +771,18 @@ plot(lm2_pbf_male_full, which = 2) #linearity ok
 plot(lm2_pbf_fem_full, which = 4)
 plot(lm2_pbf_male_full, which = 4)
 
-#Sjekke outliere i SPSS
+#Checking values for outliers more closely, unidentified in GitHub script
 options(scipen=999)
 options(scipen=0)
 dfmodel2female$ID[726] #XX
 dfmodel2female$ID[1288] #XX
 dfmodel2female$ID[24] #XX
-#Sjekket SPSS, lav pbf, men innenfor normalen
+#Within normal range
 
 dfmodel2male$ID[19] #XX
 dfmodel2male$ID[60] #XX
 dfmodel2male$ID[16] #XX
-
-#Innenfor normalen
-
-
-#SENSITIVITY ANALYSIS
-
-#Sensanalyser med hver aktivitet for seg i modellen
-
-lm2_pbf_fem_full_sens_sleep <- lm(pbf ~ CIT + age + publev + sleep_h + pain + head + psych, data = dfmodel2female)
-lm2_pbf_male_full_sens_sleep <- lm(pbf ~ CIT + age + publev + sleep_h + pain + head + psych, data = dfmodel2male)
-
-summary(lm2_pbf_fem_full_sens_sleep) #Sleep gets sign like in univariable models, else no changes.
-confint(lm2_pbf_fem_full_sens_sleep)
-summary(lm2_pbf_male_full_sens_sleep) #Sleep gets sign like in univariable models, else no changes.
-confint(lm2_pbf_male_full_sens_sleep)
-
-lm2_pbf_fem_full_sens_hvile <- lm(pbf ~ CIT + age + publev + hvile_h + pain + head + psych, data = dfmodel2female)
-lm2_pbf_male_full_sens_hvile <- lm(pbf ~ CIT + age + publev + hvile_h + pain + head + psych, data = dfmodel2male)
-
-summary(lm2_pbf_fem_full_sens_hvile) #Similar patterns as before, although smaller coeff SB (like univariable models)
-confint(lm2_pbf_fem_full_sens_hvile)
-summary(lm2_pbf_male_full_sens_hvile)#Similar patterns as before, although smaller coeff SB (like univariable models)
-confint(lm2_pbf_male_full_sens_hvile)
-
-lm2_pbf_fem_full_sens_lett <- lm(pbf ~ CIT + age + publev + lett_h + pain + head + psych, data = dfmodel2female)
-lm2_pbf_male_full_sens_lett <- lm(pbf ~ CIT + age + publev + lett_h + pain + head + psych, data = dfmodel2male)
-
-summary(lm2_pbf_fem_full_sens_lett) #LIPA negative dir and supersign. (as in univaribale models) Else no differences.
-confint(lm2_pbf_fem_full_sens_lett)
-summary(lm2_pbf_male_full_sens_lett) #LIPA negative dir and sign. (as in univariable models) Else no differences.
-confint(lm2_pbf_male_full_sens_lett)
-
-lm2_pbf_fem_full_sens_hard <- lm(pbf ~ CIT + age + publev + hard_h + pain + head + psych, data = dfmodel2female)
-lm2_pbf_male_full_sens_hard <- lm(pbf ~ CIT + age + publev + hard_h + pain + head + psych, data = dfmodel2male)
-
-summary(lm2_pbf_fem_full_sens_hard) #CIT gets sign (same dir (pos) and effect size). Else no changes.
-confint(lm2_pbf_fem_full_sens_hard)
-summary(lm2_pbf_male_full_sens_hard) #No big changes.
-confint(lm2_pbf_male_full_sens_hard)
-
+#Within normal range
 
 
 ##VISCERAL FAT AREA
@@ -855,7 +823,7 @@ confint(lm2_vfa_fem_full_MVPA)
 summary(lm2_vfa_male_full_MVPA)
 confint(lm2_vfa_male_full_MVPA)
 
-#Signifikans av hele komposisjonen p?? VFA
+#Significance of whole composition
 
 linearHypothesis(
   lm2_vfa_fem_full,
@@ -875,12 +843,12 @@ linearHypothesis(
 #Assumptions
 
 #Linearity and homoscedasticity
-plot(lm2_vfa_fem_full, which = 1) #moderat heterosked, gj??r robust test
-plot(lm2_vfa_male_full, which = 1) #moderat heteosked, gj??r robust test
+plot(lm2_vfa_fem_full, which = 1) #moderate heteroscedasticity, perform robust test
+plot(lm2_vfa_male_full, which = 1) #moderate heteroscedasticity, perform robust test
 
 #Normality of residuals
 plot(lm2_vfa_fem_full, which = 2) #ok
-plot(lm2_vfa_male_full, which = 2)#avviker litt fra linearitet, men ok
+plot(lm2_vfa_male_full, which = 2)#minimal deviation, but ok
 
 #Influential outlying observations
 plot(lm2_vfa_fem_full, which = 4)
@@ -892,13 +860,13 @@ options(scipen=0)
 dfmodel2female$ID[8] #XX
 dfmodel2female$ID[24] #XX
 dfmodel2female$ID[26] #XX
-#Innenfor normalen
+#Within normal range
 
 dfmodel2male$ID[19] #XX
+#Within normal range
 
-#Innenfor normalen
 
-#Robust test
+#Robust test VFA model
 library(sandwich)
 library(lmtest)
 
@@ -908,7 +876,7 @@ coeftest(lm2_vfa_fem_full, vcov = vcovHC(lm2_vfa_fem_full, type = "HC3"))
 coeftest(lm2_vfa_male_full, vcov = vcovHC(lm2_vfa_male_full, type = "HC3"))
 #Almost same as normal lm
 
-# 95 % CI med samme robuste HC3-kovarians
+# 95 % CI
 coefci(lm2_vfa_fem_full, vcov. = vcovHC(lm2_vfa_fem_full, type = "HC3"), level = 0.95)
 #No changes that matter
 
