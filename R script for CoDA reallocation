@@ -8,13 +8,15 @@
 #children??s daily movement behaviours: an analysis of compositional data. Int J Behav 
 #"Nutr Phys Act. 2017 May 10;14(1):64. doi: 10.1186/s12966_017-0521-z."
 
-#Females
 
 library(compositions)
 library(robCompositions)
 library(dplyr)
 
-##F??rst en kode uten funksjoner, tester for whr i female datasett
+
+#Females
+
+##Script without functions
 
 # ---- INPUTS ----
 df_real    <- dfmodel2female
@@ -28,10 +30,10 @@ from <- "hvile"
 to   <- "hard"
 minutes <- 30
 
-pivotvar  <- "hvile"  # <- juster ved behov (passer ofte n??r ilr_names starter med 'zhv..')
+pivotvar  <- "hvile"  # <- adjust as needed
 ilr_names <- c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha")
 
-# ---- 1) Mean composition (CoDA-mean = lukket geometrisk mean) ----
+# ---- 1) Mean composition (CoDA-mean = closed geometrical mean) ----
 comp.f <- acomp(df_real[, comp_vars])
 mean_comp <- mean(comp.f)
 mean_comp <- as.numeric(mean_comp)
@@ -39,14 +41,14 @@ names(mean_comp) <- comp_vars
 mean_comp <- mean_comp / sum(mean_comp)
 mean_comp
 
-# ---- 2) Lag 1-rads newdata (typisk person) ----
+# ---- 2) make 1-row newdata (typical person) ----
 # Numeriske kovariater = mean
 m.age    <- mean(df_real$age, na.rm = TRUE)
 m.CIT    <- mean(df_real$CIT, na.rm = TRUE)
 m.publev <- mean(df_real$publev, na.rm = TRUE)
 m.psych  <- mean(df_real$psych, na.rm = TRUE)
 
-# Faktor-kovariater = modus (mest vanlige kategori)
+# Factor covariates = modus (most usual category)
 m.pain <- names(which.max(table(df_real$pain)))
 m.head <- names(which.max(table(df_real$head)))
 
@@ -65,17 +67,18 @@ nd <- data.frame(
 )
 nd
 
+#Example typical person data
 #age       CIT  publev    psych    pain                   head
 # 16.01979 0.4639485 3.30397 1.840913 No pain Not frequent headaches
 
 
-# ilr/pivot-kolonner m?? finnes f??r du setter inn z_old/z_new
+# make sure ilr coloumns exist before putting in z_old/z_new
 for (nm in ilr_names) nd[[nm]] <- NA_real_
 
-# ---- 3) S??rg for at ilr-kolonnene finnes i newdata ----
+# ---- 3) Make sure ilr colomuns exist in newdata ----
 for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
 
-# ---- 4) Beregn pivotCoord for mean_comp og prediker baseline ----
+# ---- 4) Calculate pivotCoord for mean_comp and predict baseline ----
 one_mat <- matrix(as.numeric(mean_comp[order]), nrow = 1)
 colnames(one_mat) <- order
 
@@ -92,7 +95,7 @@ pred_old <- as.numeric(predict(model_real_whr, newdata = nd))
 
 pred_old
 
-# ---- 5) Realloker 30 min (andel av d??gnet) ----
+# ---- 5) Reallocate 30 minutes (as part of 24 hours)----
 delta <- minutes / (24*60)
 
 new_comp <- mean_comp
@@ -103,11 +106,10 @@ stopifnot(all(new_comp > 0))
 new_comp <- new_comp / sum(new_comp)
 new_comp
 
-# ---- 6) Beregn pivotCoord for new_comp og prediker ----
+# ---- 6) Calculate pivotCoord for new_comp and predict ----
 one_new_mat <- matrix(as.numeric(new_comp[order]), nrow = 1)
 colnames(one_new_mat) <- order
 
-# (pv er den samme, men du kan gjenbruke den)
 z_new <- robCompositions::pivotCoord(as.data.frame(one_new_mat), pivotvar = pv)
 z_new <- as.numeric(z_new[1, ])
 z_new
@@ -120,13 +122,14 @@ nd
 pred_new <- as.numeric(predict(model_real_whr, newdata = nd_new))
 pred_new
 
-# ---- 7) Endring og prosent ----
+# ---- 7) Absolute and percentage change ----
 abs_change <- pred_new - pred_old
 mean_outcome <- mean(df_real[[outcome]], na.rm = TRUE)
 pct_change <- abs_change / mean_outcome * 100
 
 abs_change
 
+#present result
 data.frame(
   From = from, To = to, Minutes = minutes,
   Baseline_pred = pred_old,
@@ -143,7 +146,7 @@ library(compositions)
 library(robCompositions)
 library(dplyr)
 
-# --- helper: modus (mest vanlig niv??) ---
+# --- helper function: modus (most frequnet level) ---
 mode1 <- function(x) {
   x <- x[!is.na(x)]
   if (length(x) == 0) return(NA)
@@ -151,7 +154,7 @@ mode1 <- function(x) {
   names(tt)[which.max(tt)]
 } #end function
 
-# --- helper: lag 1-rads "typisk person" basert p?? modellen ---
+# --- helper function: mnake 1-row newdata of typical person
 make_typical_newdata <- function(df, model, ilr_names) {
   mm <- model$model
   outcome <- all.vars(formula(model))[1]
@@ -159,11 +162,11 @@ make_typical_newdata <- function(df, model, ilr_names) {
   preds <- setdiff(names(mm), outcome)
   preds <- setdiff(preds, ilr_names)
   
-  # N??KKELFIX: start med 1 rad (0 kolonner)
+  # Start with one row (0 coloumns)
   nd <- data.frame(.dummy = 1)[1, 0, drop = FALSE]
   
   for (v in preds) {
-    # hvis variabelen ikke finnes i df (kan skje), bruk model$model i stedet
+    # if the variable does not exist in df (might happen), use model$model in stead
     source_vec <- if (v %in% names(df)) df[[v]] else mm[[v]]
     
     if (is.numeric(source_vec) || is.integer(source_vec)) {
@@ -172,7 +175,7 @@ make_typical_newdata <- function(df, model, ilr_names) {
       levs <- if (is.factor(mm[[v]])) levels(mm[[v]]) else sort(unique(mm[[v]]))
       val  <- mode1(source_vec)
       
-      # hvis val blir NA (f.eks. alt NA), fall tilbake til f??rste level
+      # if val is NA (f.ex. alt NA), fall back to first level
       if (is.na(val) && length(levs) > 0) val <- levs[1]
       
       nd[[v]] <- factor(val, levels = levs)
@@ -183,7 +186,7 @@ make_typical_newdata <- function(df, model, ilr_names) {
   nd
 }#end function
 
-# --- hovedfunksjon: alle reallokeringer ---
+# --- MAIN FUNCTION: all reallocations ---
 reallocate_all_pairs <- function(df, model,
                                  comp_vars = c("sleep","hvile","lett","hard"),
                                  order = comp_vars,
@@ -192,13 +195,13 @@ reallocate_all_pairs <- function(df, model,
                                  ilr_names,
                                  sex_label = NA_character_) {
   
-  # 1) mean composition (lukket geom. mean)
+  # 1) mean composition (closed geom. mean)
   X <- acomp(df[, comp_vars])
   mean_comp <- as.numeric(mean(X))
   names(mean_comp) <- comp_vars
   mean_comp <- mean_comp / sum(mean_comp)
   
-  # 2) typisk person
+  # 2) typical person
   nd <- make_typical_newdata(df, model, ilr_names)
   
   # 3) baseline: pivotCoord(mean_comp) + predict
@@ -218,7 +221,7 @@ reallocate_all_pairs <- function(df, model,
   outcome <- all.vars(formula(model))[1]
   mean_outcome <- mean(df[[outcome]], na.rm = TRUE)
   
-  # 4) alle ordnede par (from != to)
+  # 4) all pairs (from != to)
   pairs <- expand.grid(From = comp_vars, To = comp_vars, stringsAsFactors = FALSE) |>
     dplyr::filter(From != To)
   
@@ -228,7 +231,7 @@ reallocate_all_pairs <- function(df, model,
     from <- pairs$From[i]
     to   <- pairs$To[i]
     
-    # hvis ikke nok "masse" ?? flytte fra from -> return NA (eller dropp)
+    # if not enough mass to remove from "from" -> return NA (or dropp)
     if (mean_comp[from] <= delta) {
       return(data.frame(
         Sex = sex_label, From = from, To = to, Minutes = minutes,
@@ -270,8 +273,94 @@ reallocate_all_pairs <- function(df, model,
     dplyr::arrange(From, To)
 } #end function
 
+
+##Reallocation female og male PBF
+
+##FEMALE + MALE PBF
+
+# Female 
+res_female_pbf <- reallocate_all_pairs(
+  df = dfmodel2female,
+  model = lm2_pbf_fem_full,
+  minutes = 30,
+  pivotvar = "hvile",
+  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
+  sex_label = "female"
+)
+
+# Male
+res_male_pbf <- reallocate_all_pairs(
+  df = dfmodel2male,
+  model = lm2_pbf_male_full,   # <- endre hvis modellen heter noe annet
+  minutes = 30,
+  pivotvar = "hvile",
+  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
+  sex_label = "male"
+)
+
+# Combined table
+res_all_pbf <- dplyr::bind_rows(res_female_pbf, res_male_pbf)
+
+res_all_pbf
+
+#Table to word
+ft_pbf <- flextable(res_all_pbf) |>
+  colformat_num(
+    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
+    digits = 3
+  ) |>
+  autofit()
+
+doc_pbf <- read_docx() |>
+  body_add_par("Reallocation of 30 minutes between movement behaviours for PBF", style = "heading 1") |>
+  body_add_flextable(ft_pbf)
+
+print(doc_pbf, target = "reallocation_results_PBF.docx")
+
+
+##Reallocation female and male VFA
+
+res_female_vfa <- reallocate_all_pairs(
+  df = dfmodel2female,
+  model = lm2_vfa_fem_full,
+  minutes = 30,
+  pivotvar = "hvile",
+  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
+  sex_label = "female"
+)
+
+# Male
+res_male_vfa <- reallocate_all_pairs(
+  df = dfmodel2male,
+  model = lm2_vfa_male_full,   # <- endre hvis modellen heter noe annet
+  minutes = 30,
+  pivotvar = "hvile",
+  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
+  sex_label = "male"
+)
+
+# Combined table
+res_all_vfa <- dplyr::bind_rows(res_female_vfa, res_male_vfa)
+
+res_all_vfa
+
+#Table to word
+ft_vfa <- flextable(res_all_vfa) |>
+  colformat_num(
+    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
+    digits = 3
+  ) |>
+  autofit()
+
+doc_vfa <- read_docx() |>
+  body_add_par("Reallocation of 30 minutes between movement behaviours for VFA", style = "heading 1") |>
+  body_add_flextable(ft_vfa)
+
+print(doc_vfa, target = "reallocation_results_VFA.docx")
+
+
 # -------------------------
-# EKSEMPEL: KJ??R FEMALE + MALE WHR 
+# Example: run female and male WHR 
 # -------------------------
 
 # Female
@@ -284,7 +373,7 @@ res_female <- reallocate_all_pairs(
   sex_label = "female"
 )
 
-# Male (bytt til dine faktiske navn hvis de er annerledes)
+# Male (change names if they differ)
 res_male <- reallocate_all_pairs(
   df = dfmodel2male,
   model = lm2_whr_male_full,   # <- endre hvis modellen heter noe annet
@@ -294,12 +383,12 @@ res_male <- reallocate_all_pairs(
   sex_label = "male"
 )
 
-# Samlet tabell
+# Combined table
 res_all <- dplyr::bind_rows(res_female, res_male)
 
 res_all
 
-#Hente ut i tabell til word
+#Table to word
 ft <- flextable(res_all) |>
   colformat_num(
     j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
@@ -335,12 +424,12 @@ res_male_waist <- reallocate_all_pairs(
   sex_label = "male"
 )
 
-# Samlet tabell
+# Combined table
 res_all_waist <- dplyr::bind_rows(res_female_waist, res_male_waist)
 
 res_all_waist
 
-#Hente ut i tabell til word
+# Table to word
 ft_waist <- flextable(res_all_waist) |>
   colformat_num(
     j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
@@ -354,688 +443,12 @@ doc_waist <- read_docx() |>
 
 print(doc_waist, target = "reallocation_results_waist.docx")
 
-##Reallocation female og male PBF
 
-##FEMALE + MALE PBF 
-# Female 
-res_female_pbf <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_pbf_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-# Male (bytt til dine faktiske navn hvis de er annerledes)
-res_male_pbf <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_pbf_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Samlet tabell
-res_all_pbf <- dplyr::bind_rows(res_female_pbf, res_male_pbf)
-
-res_all_pbf
-
-#Hente ut i tabell til word
-ft_pbf <- flextable(res_all_pbf) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc_pbf <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours for PBF", style = "heading 1") |>
-  body_add_flextable(ft_pbf)
-
-print(doc_pbf, target = "reallocation_results_PBF.docx")
-
-
-##Reallocation female and male VFA
-
-res_female_vfa <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_vfa_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-# Male (bytt til dine faktiske navn hvis de er annerledes)
-res_male_vfa <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_vfa_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Samlet tabell
-res_all_vfa <- dplyr::bind_rows(res_female_vfa, res_male_vfa)
-
-res_all_vfa
-
-#Hente ut i tabell til word
-ft_vfa <- flextable(res_all_vfa) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc_vfa <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours for VFA", style = "heading 1") |>
-  body_add_flextable(ft_vfa)
-
-print(doc_vfa, target = "reallocation_results_VFA.docx")
-
-
-##Tester manuell kode for noen reallokeringer for ?? kvalitetssikre funksjonen
-
-#Females Waist circ hvile to hard
-
-# ---- INPUTS ----
-df_real    <- dfmodel2female
-model_real_waist <- lm2_waist_fem_full
-model_real_waist
-
-comp_vars <- c("sleep","hvile","lett","hard")
-order     <- comp_vars
-
-from <- "hvile"
-to   <- "hard"
-minutes <- 30
-
-pivotvar  <- "hvile"  # <- juster ved behov (passer ofte n??r ilr_names starter med 'zhv..')
-ilr_names <- c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha")
-
-# ---- 1) Mean composition (CoDA-mean = lukket geometrisk mean) ----
-comp.f <- acomp(df_real[, comp_vars])
-mean_comp <- mean(comp.f)
-mean_comp <- as.numeric(mean_comp)
-names(mean_comp) <- comp_vars
-mean_comp <- mean_comp / sum(mean_comp)
-mean_comp
-
-# ---- 2) Lag 1-rads newdata (typisk person) ----
-# Numeriske kovariater = mean
-m.age    <- mean(df_real$age, na.rm = TRUE)
-m.CIT    <- mean(df_real$CIT, na.rm = TRUE)
-m.publev <- mean(df_real$publev, na.rm = TRUE)
-m.psych  <- mean(df_real$psych, na.rm = TRUE)
-
-# Faktor-kovariater = modus (mest vanlige kategori)
-m.pain <- names(which.max(table(df_real$pain)))
-m.head <- names(which.max(table(df_real$head)))
-
-pain   = factor(m.pain, levels = model_real_waist$xlevels[["pain"]])
-head   = factor(m.head, levels = model_real_waist$xlevels[["head"]])
-
-outcome <- all.vars(formula(model_real_waist))[1]
-
-nd <- data.frame(
-  age    = m.age,
-  CIT    = m.CIT,
-  publev = m.publev,
-  psych  = m.psych,
-  pain = factor(trimws(m.pain), levels = model_real_waist$xlevels[["pain"]]),
-  head = factor(trimws(m.head), levels = model_real_waist$xlevels[["head"]])
-)
-nd
-
-
-# ilr/pivot-kolonner m?? finnes f??r du setter inn z_old/z_new
-for (nm in ilr_names) nd[[nm]] <- NA_real_
-
-# ---- 3) S??rg for at ilr-kolonnene finnes i newdata ----
-for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
-
-# ---- 4) Beregn pivotCoord for mean_comp og prediker baseline ----
-one_mat <- matrix(as.numeric(mean_comp[order]), nrow = 1)
-colnames(one_mat) <- order
-
-pv <- if (is.character(pivotvar)) match(as.character(pivotvar), colnames(one_mat)) else pivotvar
-stopifnot(!is.na(pv))
-
-z_old <- robCompositions::pivotCoord(as.data.frame(one_mat), pivotvar = pv)
-z_old <- as.numeric(z_old[1, ])
-z_old
-
-for (j in seq_along(ilr_names)) nd[[ilr_names[j]]] <- z_old[j]
-
-pred_old <- as.numeric(predict(model_real_waist, newdata = nd))
-
-pred_old
-
-# ---- 5) Realloker 30 min (andel av d??gnet) ----
-delta <- minutes / (24*60)
-
-new_comp <- mean_comp
-new_comp[from] <- new_comp[from] - delta
-new_comp[to]   <- new_comp[to]   + delta
-
-stopifnot(all(new_comp > 0))
-new_comp <- new_comp / sum(new_comp)
-new_comp
-
-# ---- 6) Beregn pivotCoord for new_comp og prediker ----
-one_new_mat <- matrix(as.numeric(new_comp[order]), nrow = 1)
-colnames(one_new_mat) <- order
-
-# (pv er den samme, men du kan gjenbruke den)
-z_new <- robCompositions::pivotCoord(as.data.frame(one_new_mat), pivotvar = pv)
-z_new <- as.numeric(z_new[1, ])
-z_new
-
-nd_new <- nd
-for (j in seq_along(ilr_names)) nd_new[[ilr_names[j]]] <- z_new[j]
-nd_new
-nd
-
-pred_new <- as.numeric(predict(model_real_waist, newdata = nd_new))
-pred_new
-
-# ---- 7) Endring og prosent ----
-abs_change <- pred_new - pred_old
-mean_outcome <- mean(df_real[[outcome]], na.rm = TRUE)
-pct_change <- abs_change / mean_outcome * 100
-
-abs_change
-
-data.frame(
-  From = from, To = to, Minutes = minutes,
-  Baseline_pred = pred_old,
-  New_pred = pred_new,
-  Absolute_change = abs_change,
-  Percent_change = pct_change
-)
-
-
-##Females Sleep hard VFA
-
-df_real    <- dfmodel2female
-model_real_vfa <- lm2_vfa_fem_full
-model_real_vfa
-
-comp_vars <- c("sleep","hvile","lett","hard")
-order     <- comp_vars
-
-from <- "sleep"
-to   <- "hard"
-minutes <- 30
-
-pivotvar  <- "hvile"  # <- juster ved behov (passer ofte n??r ilr_names starter med 'zhv..')
-ilr_names <- c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha")
-
-# ---- 1) Mean composition (CoDA-mean = lukket geometrisk mean) ----
-comp.f <- acomp(df_real[, comp_vars])
-mean_comp <- mean(comp.f)
-mean_comp <- as.numeric(mean_comp)
-names(mean_comp) <- comp_vars
-mean_comp <- mean_comp / sum(mean_comp)
-mean_comp
-
-# ---- 2) Lag 1-rads newdata (typisk person) ----
-# Numeriske kovariater = mean
-m.age    <- mean(df_real$age, na.rm = TRUE)
-m.CIT    <- mean(df_real$CIT, na.rm = TRUE)
-m.publev <- mean(df_real$publev, na.rm = TRUE)
-m.psych  <- mean(df_real$psych, na.rm = TRUE)
-
-# Faktor-kovariater = modus (mest vanlige kategori)
-m.pain <- names(which.max(table(df_real$pain)))
-m.head <- names(which.max(table(df_real$head)))
-
-pain   = factor(m.pain, levels = model_real_vfa$xlevels[["pain"]])
-head   = factor(m.head, levels = model_real_vfa$xlevels[["head"]])
-
-outcome <- all.vars(formula(model_real_vfa))[1]
-
-nd <- data.frame(
-  age    = m.age,
-  CIT    = m.CIT,
-  publev = m.publev,
-  psych  = m.psych,
-  pain = factor(trimws(m.pain), levels = model_real_vfa$xlevels[["pain"]]),
-  head = factor(trimws(m.head), levels = model_real_vfa$xlevels[["head"]])
-)
-nd
-
-
-# ilr/pivot-kolonner m?? finnes f??r du setter inn z_old/z_new
-for (nm in ilr_names) nd[[nm]] <- NA_real_
-
-# ---- 3) S??rg for at ilr-kolonnene finnes i newdata ----
-for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
-
-# ---- 4) Beregn pivotCoord for mean_comp og prediker baseline ----
-one_mat <- matrix(as.numeric(mean_comp[order]), nrow = 1)
-colnames(one_mat) <- order
-
-pv <- if (is.character(pivotvar)) match(as.character(pivotvar), colnames(one_mat)) else pivotvar
-stopifnot(!is.na(pv))
-
-z_old <- robCompositions::pivotCoord(as.data.frame(one_mat), pivotvar = pv)
-z_old <- as.numeric(z_old[1, ])
-z_old
-
-for (j in seq_along(ilr_names)) nd[[ilr_names[j]]] <- z_old[j]
-
-pred_old <- as.numeric(predict(model_real_vfa, newdata = nd))
-
-pred_old
-
-# ---- 5) Realloker 30 min (andel av d??gnet) ----
-delta <- minutes / (24*60)
-
-new_comp <- mean_comp
-new_comp[from] <- new_comp[from] - delta
-new_comp[to]   <- new_comp[to]   + delta
-
-stopifnot(all(new_comp > 0))
-new_comp <- new_comp / sum(new_comp)
-new_comp
-
-# ---- 6) Beregn pivotCoord for new_comp og prediker ----
-one_new_mat <- matrix(as.numeric(new_comp[order]), nrow = 1)
-colnames(one_new_mat) <- order
-
-# (pv er den samme, men du kan gjenbruke den)
-z_new <- robCompositions::pivotCoord(as.data.frame(one_new_mat), pivotvar = pv)
-z_new <- as.numeric(z_new[1, ])
-z_new
-
-nd_new <- nd
-for (j in seq_along(ilr_names)) nd_new[[ilr_names[j]]] <- z_new[j]
-nd_new
-nd
-
-pred_new <- as.numeric(predict(model_real_vfa, newdata = nd_new))
-pred_new
-
-# ---- 7) Endring og prosent ----
-abs_change <- pred_new - pred_old
-mean_outcome <- mean(df_real[[outcome]], na.rm = TRUE)
-pct_change <- abs_change / mean_outcome * 100
-
-abs_change
-
-data.frame(
-  From = from, To = to, Minutes = minutes,
-  Baseline_pred = pred_old,
-  New_pred = pred_new,
-  Absolute_change = abs_change,
-  Percent_change = pct_change
-)
-
-
-##Females PBF SB to sleep
-
-df_real    <- dfmodel2female
-model_real_PBF <- lm2_pbf_fem_full
-model_real_PBF
-
-comp_vars <- c("sleep","hvile","lett","hard")
-order     <- comp_vars
-
-from <- "hvile"
-to   <- "sleep"
-minutes <- 30
-
-pivotvar  <- "hvile"  # <- juster ved behov (passer ofte n??r ilr_names starter med 'zhv..')
-ilr_names <- c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha")
-
-# ---- 1) Mean composition (CoDA-mean = lukket geometrisk mean) ----
-comp.f <- acomp(df_real[, comp_vars])
-mean_comp <- mean(comp.f)
-mean_comp <- as.numeric(mean_comp)
-names(mean_comp) <- comp_vars
-mean_comp <- mean_comp / sum(mean_comp)
-mean_comp
-
-# ---- 2) Lag 1-rads newdata (typisk person) ----
-# Numeriske kovariater = mean
-m.age    <- mean(df_real$age, na.rm = TRUE)
-m.CIT    <- mean(df_real$CIT, na.rm = TRUE)
-m.publev <- mean(df_real$publev, na.rm = TRUE)
-m.psych  <- mean(df_real$psych, na.rm = TRUE)
-
-# Faktor-kovariater = modus (mest vanlige kategori)
-m.pain <- names(which.max(table(df_real$pain)))
-m.head <- names(which.max(table(df_real$head)))
-
-pain   = factor(m.pain, levels = model_real_PBF$xlevels[["pain"]])
-head   = factor(m.head, levels = model_real_PBF$xlevels[["head"]])
-
-outcome <- all.vars(formula(model_real_PBF))[1]
-
-nd <- data.frame(
-  age    = m.age,
-  CIT    = m.CIT,
-  publev = m.publev,
-  psych  = m.psych,
-  pain = factor(trimws(m.pain), levels = model_real_PBF$xlevels[["pain"]]),
-  head = factor(trimws(m.head), levels = model_real_PBF$xlevels[["head"]])
-)
-nd
-
-
-# ilr/pivot-kolonner m?? finnes f??r du setter inn z_old/z_new
-for (nm in ilr_names) nd[[nm]] <- NA_real_
-
-# ---- 3) S??rg for at ilr-kolonnene finnes i newdata ----
-for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
-
-# ---- 4) Beregn pivotCoord for mean_comp og prediker baseline ----
-one_mat <- matrix(as.numeric(mean_comp[order]), nrow = 1)
-colnames(one_mat) <- order
-
-pv <- if (is.character(pivotvar)) match(as.character(pivotvar), colnames(one_mat)) else pivotvar
-stopifnot(!is.na(pv))
-
-z_old <- robCompositions::pivotCoord(as.data.frame(one_mat), pivotvar = pv)
-z_old <- as.numeric(z_old[1, ])
-z_old
-
-for (j in seq_along(ilr_names)) nd[[ilr_names[j]]] <- z_old[j]
-
-pred_old <- as.numeric(predict(model_real_PBF, newdata = nd))
-
-pred_old
-
-# ---- 5) Realloker 30 min (andel av d??gnet) ----
-delta <- minutes / (24*60)
-
-new_comp <- mean_comp
-new_comp[from] <- new_comp[from] - delta
-new_comp[to]   <- new_comp[to]   + delta
-
-stopifnot(all(new_comp > 0))
-new_comp <- new_comp / sum(new_comp)
-new_comp
-
-# ---- 6) Beregn pivotCoord for new_comp og prediker ----
-one_new_mat <- matrix(as.numeric(new_comp[order]), nrow = 1)
-colnames(one_new_mat) <- order
-
-# (pv er den samme, men du kan gjenbruke den)
-z_new <- robCompositions::pivotCoord(as.data.frame(one_new_mat), pivotvar = pv)
-z_new <- as.numeric(z_new[1, ])
-z_new
-
-nd_new <- nd
-for (j in seq_along(ilr_names)) nd_new[[ilr_names[j]]] <- z_new[j]
-nd_new
-nd
-
-pred_new <- as.numeric(predict(model_real_PBF, newdata = nd_new))
-pred_new
-
-# ---- 7) Endring og prosent ----
-abs_change <- pred_new - pred_old
-mean_outcome <- mean(df_real[[outcome]], na.rm = TRUE)
-pct_change <- abs_change / mean_outcome * 100
-
-abs_change
-
-data.frame(
-  From = from, To = to, Minutes = minutes,
-  Baseline_pred = pred_old,
-  New_pred = pred_new,
-  Absolute_change = abs_change,
-  Percent_change = pct_change
-)
-
-
-##Males PBF SB to sleep
-
-df_real    <- dfmodel2male
-model_real_PBF <- lm2_pbf_male_full
-model_real_PBF
-
-comp_vars <- c("sleep","hvile","lett","hard")
-order     <- comp_vars
-
-from <- "hvile"
-to   <- "sleep"
-minutes <- 30
-
-pivotvar  <- "hvile"  # <- juster ved behov (passer ofte n??r ilr_names starter med 'zhv..')
-ilr_names <- c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha")
-
-# ---- 1) Mean composition (CoDA-mean = lukket geometrisk mean) ----
-comp.f <- acomp(df_real[, comp_vars])
-mean_comp <- mean(comp.f)
-mean_comp <- as.numeric(mean_comp)
-names(mean_comp) <- comp_vars
-mean_comp <- mean_comp / sum(mean_comp)
-mean_comp
-
-# ---- 2) Lag 1-rads newdata (typisk person) ----
-# Numeriske kovariater = mean
-m.age    <- mean(df_real$age, na.rm = TRUE)
-m.CIT    <- mean(df_real$CIT, na.rm = TRUE)
-m.publev <- mean(df_real$publev, na.rm = TRUE)
-m.psych  <- mean(df_real$psych, na.rm = TRUE)
-
-# Faktor-kovariater = modus (mest vanlige kategori)
-m.pain <- names(which.max(table(df_real$pain)))
-m.head <- names(which.max(table(df_real$head)))
-
-pain   = factor(m.pain, levels = model_real_PBF$xlevels[["pain"]])
-head   = factor(m.head, levels = model_real_PBF$xlevels[["head"]])
-
-outcome <- all.vars(formula(model_real_PBF))[1]
-
-nd <- data.frame(
-  age    = m.age,
-  CIT    = m.CIT,
-  publev = m.publev,
-  psych  = m.psych,
-  pain = factor(trimws(m.pain), levels = model_real_PBF$xlevels[["pain"]]),
-  head = factor(trimws(m.head), levels = model_real_PBF$xlevels[["head"]])
-)
-nd
-
-
-# ilr/pivot-kolonner m?? finnes f??r du setter inn z_old/z_new
-for (nm in ilr_names) nd[[nm]] <- NA_real_
-
-# ---- 3) S??rg for at ilr-kolonnene finnes i newdata ----
-for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
-
-# ---- 4) Beregn pivotCoord for mean_comp og prediker baseline ----
-one_mat <- matrix(as.numeric(mean_comp[order]), nrow = 1)
-colnames(one_mat) <- order
-
-pv <- if (is.character(pivotvar)) match(as.character(pivotvar), colnames(one_mat)) else pivotvar
-stopifnot(!is.na(pv))
-
-z_old <- robCompositions::pivotCoord(as.data.frame(one_mat), pivotvar = pv)
-z_old <- as.numeric(z_old[1, ])
-z_old
-
-for (j in seq_along(ilr_names)) nd[[ilr_names[j]]] <- z_old[j]
-
-pred_old <- as.numeric(predict(model_real_PBF, newdata = nd))
-
-pred_old
-
-# ---- 5) Realloker 30 min (andel av d??gnet) ----
-delta <- minutes / (24*60)
-
-new_comp <- mean_comp
-new_comp[from] <- new_comp[from] - delta
-new_comp[to]   <- new_comp[to]   + delta
-
-stopifnot(all(new_comp > 0))
-new_comp <- new_comp / sum(new_comp)
-new_comp
-
-# ---- 6) Beregn pivotCoord for new_comp og prediker ----
-one_new_mat <- matrix(as.numeric(new_comp[order]), nrow = 1)
-colnames(one_new_mat) <- order
-
-# (pv er den samme, men du kan gjenbruke den)
-z_new <- robCompositions::pivotCoord(as.data.frame(one_new_mat), pivotvar = pv)
-z_new <- as.numeric(z_new[1, ])
-z_new
-
-nd_new <- nd
-for (j in seq_along(ilr_names)) nd_new[[ilr_names[j]]] <- z_new[j]
-nd_new
-nd
-
-pred_new <- as.numeric(predict(model_real_PBF, newdata = nd_new))
-pred_new
-
-# ---- 7) Endring og prosent ----
-abs_change <- pred_new - pred_old
-mean_outcome <- mean(df_real[[outcome]], na.rm = TRUE)
-pct_change <- abs_change / mean_outcome * 100
-
-abs_change
-
-data.frame(
-  From = from, To = to, Minutes = minutes,
-  Baseline_pred = pred_old,
-  New_pred = pred_new,
-  Absolute_change = abs_change,
-  Percent_change = pct_change
-)
-
-##Males hard lett VFA
-
-df_real    <- dfmodel2male
-model_real_vfa <- lm2_vfa_male_full
-model_real_vfa
-
-comp_vars <- c("sleep","hvile","lett","hard")
-order     <- comp_vars
-
-from <- "hard"
-to   <- "lett"
-minutes <- 30
-
-pivotvar  <- "hvile"  # <- juster ved behov (passer ofte n??r ilr_names starter med 'zhv..')
-ilr_names <- c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha")
-
-# ---- 1) Mean composition (CoDA-mean = lukket geometrisk mean) ----
-comp.f <- acomp(df_real[, comp_vars])
-mean_comp <- mean(comp.f)
-mean_comp <- as.numeric(mean_comp)
-names(mean_comp) <- comp_vars
-mean_comp <- mean_comp / sum(mean_comp)
-mean_comp
-
-# ---- 2) Lag 1-rads newdata (typisk person) ----
-# Numeriske kovariater = mean
-m.age    <- mean(df_real$age, na.rm = TRUE)
-m.CIT    <- mean(df_real$CIT, na.rm = TRUE)
-m.publev <- mean(df_real$publev, na.rm = TRUE)
-m.psych  <- mean(df_real$psych, na.rm = TRUE)
-
-# Faktor-kovariater = modus (mest vanlige kategori)
-m.pain <- names(which.max(table(df_real$pain)))
-m.head <- names(which.max(table(df_real$head)))
-
-pain   = factor(m.pain, levels = model_real_vfa$xlevels[["pain"]])
-head   = factor(m.head, levels = model_real_vfa$xlevels[["head"]])
-
-outcome <- all.vars(formula(model_real_vfa))[1]
-
-nd <- data.frame(
-  age    = m.age,
-  CIT    = m.CIT,
-  publev = m.publev,
-  psych  = m.psych,
-  pain = factor(trimws(m.pain), levels = model_real_vfa$xlevels[["pain"]]),
-  head = factor(trimws(m.head), levels = model_real_vfa$xlevels[["head"]])
-)
-nd
-
-
-# ilr/pivot-kolonner m?? finnes f??r du setter inn z_old/z_new
-for (nm in ilr_names) nd[[nm]] <- NA_real_
-
-# ---- 3) S??rg for at ilr-kolonnene finnes i newdata ----
-for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
-
-# ---- 4) Beregn pivotCoord for mean_comp og prediker baseline ----
-one_mat <- matrix(as.numeric(mean_comp[order]), nrow = 1)
-colnames(one_mat) <- order
-
-pv <- if (is.character(pivotvar)) match(as.character(pivotvar), colnames(one_mat)) else pivotvar
-stopifnot(!is.na(pv))
-
-z_old <- robCompositions::pivotCoord(as.data.frame(one_mat), pivotvar = pv)
-z_old <- as.numeric(z_old[1, ])
-z_old
-
-for (j in seq_along(ilr_names)) nd[[ilr_names[j]]] <- z_old[j]
-
-pred_old <- as.numeric(predict(model_real_vfa, newdata = nd))
-
-pred_old
-
-# ---- 5) Realloker 30 min (andel av d??gnet) ----
-delta <- minutes / (24*60)
-
-new_comp <- mean_comp
-new_comp[from] <- new_comp[from] - delta
-new_comp[to]   <- new_comp[to]   + delta
-
-stopifnot(all(new_comp > 0))
-new_comp <- new_comp / sum(new_comp)
-new_comp
-
-# ---- 6) Beregn pivotCoord for new_comp og prediker ----
-one_new_mat <- matrix(as.numeric(new_comp[order]), nrow = 1)
-colnames(one_new_mat) <- order
-
-# (pv er den samme, men du kan gjenbruke den)
-z_new <- robCompositions::pivotCoord(as.data.frame(one_new_mat), pivotvar = pv)
-z_new <- as.numeric(z_new[1, ])
-z_new
-
-nd_new <- nd
-for (j in seq_along(ilr_names)) nd_new[[ilr_names[j]]] <- z_new[j]
-nd_new
-nd
-
-pred_new <- as.numeric(predict(model_real_vfa, newdata = nd_new))
-pred_new
-
-# ---- 7) Endring og prosent ----
-abs_change <- pred_new - pred_old
-mean_outcome <- mean(df_real[[outcome]], na.rm = TRUE)
-pct_change <- abs_change / mean_outcome * 100
-
-abs_change
-
-data.frame(
-  From = from, To = to, Minutes = minutes,
-  Baseline_pred = pred_old,
-  New_pred = pred_new,
-  Absolute_change = abs_change,
-  Percent_change = pct_change
-)
-
-##All tests gives same results as function above
-
-
-
+------------------------------
 ##REALLOCATION CODE INCLUDING BOOTSTRAPPING TO GET CONFIDENCE INTERVALS
+------------------------------
 
-# ---- INPUTS (uendret) ----
+# ---- INPUTS (unchanged) ----
 df_real    <- dfmodel2female
 model_real_whr <- lm2_whr_fem_full
 
@@ -1047,7 +460,7 @@ minutes <- 30
 pivotvar  <- "hvile"
 ilr_names <- c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha")
 
-# ---- 1-7: Din eksisterende kode (uendret) ----
+# ---- 1-7: Existing code from earlier in script ----
 comp.f <- acomp(df_real[, comp_vars])
 mean_comp <- mean(comp.f)
 mean_comp <- as.numeric(mean_comp)
@@ -1105,20 +518,20 @@ formula_model <- formula(model_real_whr)
 
 boot_changes <- replicate(n_boot, {
   
-  # a) Trekk bootstrap-utvalg
+  # a) Draw bootstrap-selection
   idx <- sample(nrow(df_real), replace = TRUE)
   df_boot <- df_real[idx, ]
   
-  # b) Fit modellen p?? bootstrap-utvalget
+  # b) Fit the model on the bootstrap-selection
   model_boot <- lm(formula_model, data = df_boot)
   
-  # c) Beregn mean composition fra bootstrap-utvalget
+  # c) Calculate mean composition from bootstrap-selection
   comp_boot <- acomp(df_boot[, comp_vars])
   mc_boot <- as.numeric(mean(comp_boot))
   names(mc_boot) <- comp_vars
   mc_boot <- mc_boot / sum(mc_boot)
   
-  # d) Lag newdata med kovariater fra bootstrap-utvalget
+  # d) Make newdata with covariates from bootstrap-selection
   nd_b <- data.frame(
     age    = mean(df_boot$age,    na.rm = TRUE),
     CIT    = mean(df_boot$CIT,    na.rm = TRUE),
@@ -1131,7 +544,7 @@ boot_changes <- replicate(n_boot, {
   )
   for (nm in ilr_names) nd_b[[nm]] <- NA_real_
   
-  # e) Baseline-prediksjon
+  # e) Baseline prediciton
   om_b <- matrix(as.numeric(mc_boot[order]), nrow = 1)
   colnames(om_b) <- order
   pv_b <- match(pivotvar, colnames(om_b))
@@ -1139,7 +552,7 @@ boot_changes <- replicate(n_boot, {
   for (j in seq_along(ilr_names)) nd_b[[ilr_names[j]]] <- z_o_b[j]
   p_old_b <- as.numeric(predict(model_boot, newdata = nd_b))
   
-  # f) Reallokert prediksjon
+  # f) reallocated prediction
   nc_b <- mc_boot
   nc_b[from] <- nc_b[from] - delta
   nc_b[to]   <- nc_b[to]   + delta
@@ -1153,10 +566,10 @@ boot_changes <- replicate(n_boot, {
   for (j in seq_along(ilr_names)) nd_new_b[[ilr_names[j]]] <- z_n_b[j]
   p_new_b <- as.numeric(predict(model_boot, newdata = nd_new_b))
   
-  p_new_b - p_old_b  # returnerer endringen
+  p_new_b - p_old_b  # return the change
 })
 
-# ---- 9) Sammenstill resultater med CI ----
+# ---- 9) Combine results with CI ----
 ci_lower <- quantile(boot_changes, 0.025, na.rm = TRUE)
 ci_upper <- quantile(boot_changes, 0.975, na.rm = TRUE)
 
@@ -1174,7 +587,7 @@ data.frame(
 )
 
 
-##Reallocate med bootstrap for CI all reallocations samtidig (function)
+##Reallocate with bootstrap for CI all reallocations at the same time (function)
 
 reallocate_all_pairs <- function(df, model,
                                  comp_vars = c("sleep","hvile","lett","hard"),
@@ -1336,7 +749,7 @@ res_female_pbf <- reallocate_all_pairs(
   sex_label = "female"
 )
 
-# Male (bytt til dine faktiske navn hvis de er annerledes)
+# Male
 res_male_pbf <- reallocate_all_pairs(
   df = dfmodel2male,
   model = lm2_pbf_male_full,   # <- endre hvis modellen heter noe annet
@@ -1346,12 +759,12 @@ res_male_pbf <- reallocate_all_pairs(
   sex_label = "male"
 )
 
-# Samlet tabell
+# combined table
 res_all_pbf <- dplyr::bind_rows(res_female_pbf, res_male_pbf)
 
 res_all_pbf
 
-#Hente ut i tabell til word
+# Table to word
 ft_pbf <- flextable(res_all_pbf) |>
   colformat_num(
     j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
@@ -1386,12 +799,12 @@ res_male_vfa <- reallocate_all_pairs(
   sex_label = "male"
 )
 
-# Samlet tabell
+# Combined table
 res_all_vfa <- dplyr::bind_rows(res_female_vfa, res_male_vfa)
 
 res_all_vfa
 
-#Hente ut i tabell til word
+# Table to word
 ft_vfa <- flextable(res_all_vfa) |>
   colformat_num(
     j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
@@ -1405,124 +818,11 @@ doc_vfa <- read_docx() |>
 
 print(doc_vfa, target = "reallocation_results_VFA.docx")
 
-
-#Female and male WHR 
-
-# Female
-res_female <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_whr_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-# Male (bytt til dine faktiske navn hvis de er annerledes)
-res_male <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_whr_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Samlet tabell
-res_all <- dplyr::bind_rows(res_female, res_male)
-
-res_all
-
-#Hente ut i tabell til word
-ft <- flextable(res_all) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours WHR", style = "heading 1") |>
-  body_add_flextable(ft)
-
-print(doc, target = "reallocation_results_WHR.docx")
+##Supplementary analyses with WHR, waist circumference and BMI were performed with similar procedures
 
 
-##FEMALE + MALE Waist circ 
-# Female (som du har)
-res_female_waist <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_waist_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
+-----------------------------------------------------------------------------------------------------------
+##ADDITIONAL TESTS
 
-# Male (bytt til dine faktiske navn hvis de er annerledes)
-res_male_waist <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_waist_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Samlet tabell
-res_all_waist <- dplyr::bind_rows(res_female_waist, res_male_waist)
-
-res_all_waist
-
-#Hente ut i tabell til word
-ft_waist <- flextable(res_all_waist) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc_waist <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours for waist circ", style = "heading 1") |>
-  body_add_flextable(ft_waist)
-
-print(doc_waist, target = "reallocation_results_waist.docx")
-
-##Reallocation female and male BMI
-
-res_female_bmi <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_BMI_fem_full_sens,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-res_male_bmi <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_BMI_male_full_sens ,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Samlet tabell
-res_all_bmi <- dplyr::bind_rows(res_female_bmi, res_male_bmi)
-
-res_all_bmi
-
-#Hente ut i tabell til word
-ft_bmi <- flextable(res_all_bmi) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc_bmi <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours for BMI", style = "heading 1") |>
-  body_add_flextable(ft_bmi)
-
-print(doc_bmi, target = "reallocation_results_BMI.docx")
+##Testing manual code script with some random reallocations (presented in the beginning of this script) to quality check the above functions, looking for exact same results
+##All tests gives same results as function above
