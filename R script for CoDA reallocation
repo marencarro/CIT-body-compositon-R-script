@@ -16,12 +16,12 @@ library(dplyr)
 
 #Females
 
-##Script without functions
+##Script without functions, example model
 
 # ---- INPUTS ----
 df_real    <- dfmodel2female
-model_real_whr <- lm2_whr_fem_full
-model_real_whr
+model_real <- lm2_fem_full
+model_real
 
 comp_vars <- c("sleep","hvile","lett","hard")
 order     <- comp_vars
@@ -88,7 +88,7 @@ z_old
 
 for (j in seq_along(ilr_names)) nd[[ilr_names[j]]] <- z_old[j]
 
-pred_old <- as.numeric(predict(model_real_whr, newdata = nd))
+pred_old <- as.numeric(predict(model_real, newdata = nd))
 
 pred_old
 
@@ -116,7 +116,7 @@ for (j in seq_along(ilr_names)) nd_new[[ilr_names[j]]] <- z_new[j]
 nd_new
 nd
 
-pred_new <- as.numeric(predict(model_real_whr, newdata = nd_new))
+pred_new <- as.numeric(predict(model_real, newdata = nd_new))
 pred_new
 
 # ---- 7) Absolute and percentage change ----
