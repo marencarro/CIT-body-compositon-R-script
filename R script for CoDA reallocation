@@ -72,9 +72,6 @@ nd
 # 16.01979 0.4639485 3.30397 1.840913 No pain Not frequent headaches
 
 
-# make sure ilr coloumns exist before putting in z_old/z_new
-for (nm in ilr_names) nd[[nm]] <- NA_real_
-
 # ---- 3) Make sure ilr colomuns exist in newdata ----
 for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
 
