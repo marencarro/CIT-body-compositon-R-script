@@ -816,7 +816,7 @@ doc_vfa <- read_docx() |>
 
 print(doc_vfa, target = "reallocation_results_VFA.docx")
 
-##Supplementary analyses with WHR, waist circumference and BMI were performed with similar procedures
+##Supplementary analyses with WtHR, waist circumference and BMI were performed with similar procedures
 
 
 -----------------------------------------------------------------------------------------------------------
