@@ -52,18 +52,18 @@ m.psych  <- mean(df_real$psych, na.rm = TRUE)
 m.pain <- names(which.max(table(df_real$pain)))
 m.head <- names(which.max(table(df_real$head)))
 
-pain   = factor(m.pain, levels = model_real_whr$xlevels[["pain"]])
-head   = factor(m.head, levels = model_real_whr$xlevels[["head"]])
+pain   = factor(m.pain, levels = model_real$xlevels[["pain"]])
+head   = factor(m.head, levels = model_real$xlevels[["head"]])
 
-outcome <- all.vars(formula(model_real_whr))[1]
+outcome <- all.vars(formula(model_real))[1]
 
 nd <- data.frame(
   age    = m.age,
   CIT    = m.CIT,
   publev = m.publev,
   psych  = m.psych,
-  pain = factor(trimws(m.pain), levels = model_real_whr$xlevels[["pain"]]),
-  head = factor(trimws(m.head), levels = model_real_whr$xlevels[["head"]])
+  pain = factor(trimws(m.pain), levels = model_real$xlevels[["pain"]]),
+  head = factor(trimws(m.head), levels = model_real$xlevels[["head"]])
 )
 nd
 
@@ -79,6 +79,7 @@ for (nm in ilr_names) if (!nm %in% names(nd)) nd[[nm]] <- NA_real_
 one_mat <- matrix(as.numeric(mean_comp[order]), nrow = 1)
 colnames(one_mat) <- order
 
+#Make sure pivotvar refer to right component in the right order
 pv <- if (is.character(pivotvar)) match(as.character(pivotvar), colnames(one_mat)) else pivotvar
 stopifnot(!is.na(pv))
 
