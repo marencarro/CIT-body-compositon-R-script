@@ -342,30 +342,16 @@ uni_tab_acc <- uni_res_acc |>
       TRUE ~ formatC(p_value, format = "f", digits = 3)
     ),
     
-    p_all = dplyr::case_when(
-      is.na(p_all) ~ NA_character_,
-      p_all < 0.001 ~ "<0.001",
-      TRUE ~ formatC(p_all, format = "f", digits = 3)
-    ),
-    
     beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
   ) |>
-  dplyr::select(sex, outcome, predictor, level, N, beta_ci, p, p_all) |>
+  dplyr::select(sex, outcome, predictor, level, N, beta_ci, p) |>
   dplyr::arrange(sex, outcome, predictor, level)
-
-p_all_tab_acc <- uni_tab_acc |>
-  dplyr::group_by(sex, predictor, level) |>
-  dplyr::summarise(
-    p_all = dplyr::first(na.omit(p_all)),
-    .groups = "drop"
-  )
 
 uni_wide_acc <- uni_tab_acc |>
   dplyr::mutate(cell = paste0(beta_ci, ", p=", p, ", N=", N)) |>
   dplyr::select(sex, predictor, level, outcome, cell) |>
   tidyr::pivot_wider(names_from = outcome, values_from = cell) |>
   dplyr::left_join(p_all_tab_acc, by = c("sex", "predictor", "level")) |>
-  dplyr::relocate(p_all, .after = level) |>
   dplyr::arrange(sex, predictor, level)
 
 #Show table
