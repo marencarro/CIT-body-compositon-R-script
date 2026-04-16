@@ -434,11 +434,12 @@ multi_tab_SB <- multi_res_SB |>
       TRUE ~ formatC(p_value, format = "f", digits = 3)
     ),
     
-    p_all = dplyr::case_when(
-      is.na(p_global) ~ NA_character_,
-      p_global < 0.001 ~ "<0.001",
-      TRUE ~ formatC(p_global, format = "f", digits = 3)
-    ),
+p_all = dplyr::case_when(
+  level == "per unit" ~ NA_character_,  # ignorer for kontinuerlige
+  is.na(p_global) ~ NA_character_,
+  p_global < 0.001 ~ "<0.001",
+  TRUE ~ formatC(p_global, format = "f", digits = 3)
+),
     
     beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
   ) |>
@@ -495,11 +496,12 @@ multi_tab_sleep <- multi_res_sleep |>
       TRUE ~ formatC(p_value, format = "f", digits = 3)
     ),
     
-    p_all = dplyr::case_when(
-      is.na(p_global) ~ NA_character_,
-      p_global < 0.001 ~ "<0.001",
-      TRUE ~ formatC(p_global, format = "f", digits = 3)
-    ),
+p_all = dplyr::case_when(
+  level == "per unit" ~ NA_character_,  # ignorer for kontinuerlige
+  is.na(p_global) ~ NA_character_,
+  p_global < 0.001 ~ "<0.001",
+  TRUE ~ formatC(p_global, format = "f", digits = 3)
+),
     
     beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
   ) |>
@@ -557,11 +559,12 @@ multi_tab_LIPA <- multi_res_LIPA |>
       TRUE ~ formatC(p_value, format = "f", digits = 3)
     ),
     
-    p_all = dplyr::case_when(
-      is.na(p_global) ~ NA_character_,
-      p_global < 0.001 ~ "<0.001",
-      TRUE ~ formatC(p_global, format = "f", digits = 3)
-    ),
+p_all = dplyr::case_when(
+  level == "per unit" ~ NA_character_,  # ignorer for kontinuerlige
+  is.na(p_global) ~ NA_character_,
+  p_global < 0.001 ~ "<0.001",
+  TRUE ~ formatC(p_global, format = "f", digits = 3)
+),
     
     beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
   ) |>
@@ -619,11 +622,12 @@ multi_tab_MVPA <- multi_res_MVPA |>
       TRUE ~ formatC(p_value, format = "f", digits = 3)
     ),
     
-    p_all = dplyr::case_when(
-      is.na(p_global) ~ NA_character_,
-      p_global < 0.001 ~ "<0.001",
-      TRUE ~ formatC(p_global, format = "f", digits = 3)
-    ),
+p_all = dplyr::case_when(
+  level == "per unit" ~ NA_character_,  # ignorer for kontinuerlige
+  is.na(p_global) ~ NA_character_,
+  p_global < 0.001 ~ "<0.001",
+  TRUE ~ formatC(p_global, format = "f", digits = 3)
+),
     
     beta_ci = paste0(beta_r, " (", lo_r, ", ", hi_r, ")")
   ) |>
