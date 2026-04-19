@@ -8,6 +8,7 @@
 #children??s daily movement behaviours: an analysis of compositional data. Int J Behav 
 #"Nutr Phys Act. 2017 May 10;14(1):64. doi: 10.1186/s12966_017-0521-z."
 
+#Rellocation script is shown for Percentage body fat (PBF) and 30 minutes reallocation as an example. 
 
 library(compositions)
 library(robCompositions)
@@ -315,131 +316,6 @@ doc_pbf <- read_docx() |>
 
 print(doc_pbf, target = "reallocation_results_PBF.docx")
 
-
-##Reallocation female and male VFA
-
-res_female_vfa <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_vfa_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-# Male
-res_male_vfa <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_vfa_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Combined table
-res_all_vfa <- dplyr::bind_rows(res_female_vfa, res_male_vfa)
-
-res_all_vfa
-
-#Table to word
-ft_vfa <- flextable(res_all_vfa) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc_vfa <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours for VFA", style = "heading 1") |>
-  body_add_flextable(ft_vfa)
-
-print(doc_vfa, target = "reallocation_results_VFA.docx")
-
-
-# -------------------------
-# Example: run female and male WHR 
-# -------------------------
-
-# Female
-res_female <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_whr_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-# Male (change names if they differ)
-res_male <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_whr_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Combined table
-res_all <- dplyr::bind_rows(res_female, res_male)
-
-res_all
-
-#Table to word
-ft <- flextable(res_all) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours", style = "heading 1") |>
-  body_add_flextable(ft)
-
-print(doc, target = "reallocation_results.docx")
-
-
-##FEMALE + MALE Waist circ 
-# Female (som du har)
-res_female_waist <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_waist_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-# Male (bytt til dine faktiske navn hvis de er annerledes)
-res_male_waist <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_waist_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Combined table
-res_all_waist <- dplyr::bind_rows(res_female_waist, res_male_waist)
-
-res_all_waist
-
-# Table to word
-ft_waist <- flextable(res_all_waist) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc_waist <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours for waist circ", style = "heading 1") |>
-  body_add_flextable(ft_waist)
-
-print(doc_waist, target = "reallocation_results_waist.docx")
 
 
 ------------------------------
@@ -775,48 +651,6 @@ doc_pbf <- read_docx() |>
   body_add_flextable(ft_pbf)
 
 print(doc_pbf, target = "reallocation_results_PBF.docx")
-
-
-##Reallocation female and male VFA
-
-res_female_vfa <- reallocate_all_pairs(
-  df = dfmodel2female,
-  model = lm2_vfa_fem_full,
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "female"
-)
-
-res_male_vfa <- reallocate_all_pairs(
-  df = dfmodel2male,
-  model = lm2_vfa_male_full,   # <- endre hvis modellen heter noe annet
-  minutes = 30,
-  pivotvar = "hvile",
-  ilr_names = c("zhv..hvile_sl.le.ha","zhv..sleep_le.ha","zhv..lett_ha"),
-  sex_label = "male"
-)
-
-# Combined table
-res_all_vfa <- dplyr::bind_rows(res_female_vfa, res_male_vfa)
-
-res_all_vfa
-
-# Table to word
-ft_vfa <- flextable(res_all_vfa) |>
-  colformat_num(
-    j = c("Baseline_pred","New_pred","Absolute_change","Percent_change"),
-    digits = 3
-  ) |>
-  autofit()
-
-doc_vfa <- read_docx() |>
-  body_add_par("Reallocation of 30 minutes between movement behaviours for VFA", style = "heading 1") |>
-  body_add_flextable(ft_vfa)
-
-print(doc_vfa, target = "reallocation_results_VFA.docx")
-
-##Supplementary analyses with WtHR, waist circumference and BMI were performed with similar procedures
 
 
 -----------------------------------------------------------------------------------------------------------
