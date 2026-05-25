@@ -167,7 +167,7 @@ names(dfmodel1male_acc)[24] <- "zhv..lett_ha"
 summary(dfmodel1male_acc) 
 
 
-##SIMPLE MODELS
+##MINIMALLY ADJUSTED MODELS
 
 library(dplyr)
 library(tidyr)
@@ -311,7 +311,7 @@ doc <- read_docx() |>
 print(doc, target = "univariate_models_female_male.docx")
 
 
-##Simple regression analyses with single behaviorus (not CoDA)
+##Minimally adjusted regression analyses with single behaviorus (not CoDA)
 
 #Define exposure, outcome and covariables
 preds_acc <- c("hvile_h", "sleep_h", "lett_h", "hard_h")
@@ -373,7 +373,7 @@ print(doc, target = "univariate_models_acc_female_male.docx")
 
 
 
-##Univariable regression models with CODA for PBF and VFA (main outcomes) 
+##Minimally adjusted regression models with CODA for PBF and VFA (main outcomes) 
 ##separate for sex
 
 ##PBF females
